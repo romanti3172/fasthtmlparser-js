@@ -271,7 +271,7 @@ for (const crumb of data.find('BreadcrumbList')?.getItems('itemListElement') ?? 
   `"@context"` is none), `errors` the blocks that could not be read (`position`, `message`); `find(type)` /
   `findAll(type)` find a type at any depth, compared without the schema.org prefix and the case (`"product"` finds
   `"https://schema.org/Product"`, not `"ProductGroup"`); `findById(id)` finds an item by its `"@id"`.
-- `StructuredItem`: `types` (without the schema.org prefix), `id`, `position` (of the `<script` tag), `source`
+- `StructuredItem`: `types` (without the schema.org prefix), `id`, `position` (UTF-16 index of `<script`), `source`
   (`StructuredDataSource.JsonLd`), `value`, `is(type)`, `has(property)` and the getters, which take the different ways
   sites write one thing:
   - `getString` / `getStrings`: a string trimmed with `&amp;` and the like decoded, a number as written, true or false,
@@ -299,7 +299,19 @@ with a product block stands in). The others find the blocks and read them with `
 items: they do less than `jsonLd()`. The time is the median per call, parsing included; the memory is what one call
 allocates.
 
-BENCH_TABLE
+| JSON-LD of a page | fasthtmlparser | cheerio + JSON.parse | htmlparser2 + JSON.parse |
+|---|---:|---:|---:|
+| BBC News, 375 KB | **1.96 ms, 366 KB** | 24.93 ms (13x), 13.7 MB | 6.72 ms (3x), 1.1 MB |
+| Nike product page, 797 KB | **5.09 ms, 618 KB** | 48.45 ms (10x), 28.6 MB | 10.18 ms (2x), 1.7 MB |
+| New York Times, 923 KB | **4.71 ms, 260 KB** | 45.18 ms (10x), 31.0 MB | 7.69 ms (2x), 911 KB |
+| Wikipedia, 1016 KB | **6.33 ms, 2.0 MB** | 90.57 ms (14x), 48.6 MB | 33.12 ms (5x), 6.9 MB |
+| The Guardian, 1134 KB | **5.97 ms, 275 KB** | 58.96 ms (10x), 37.6 MB | 10.91 ms (2x), 1.1 MB |
+| books + a product block, 10 KB | **65 μs, 27 KB** | 917 μs (14x), 583 KB | 328 μs (5x), 96 KB |
+
+Most of the time is the parsing of the page. A regular expression over the source with `JSON.parse` (in the
+benchmark too) is about ten times faster still, as it parses no HTML: it also takes a block that is inside a comment,
+and it fails on the broken blocks `jsonLd()` reads. The full output, with four more pages, is in
+`bench-results.txt`.
 
 ## Same results as the .NET version
 

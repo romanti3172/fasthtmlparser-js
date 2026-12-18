@@ -72,3 +72,24 @@ Length of the sanitized HTML (chars):
 | laptops, 38 KB | 19,388 | 13,058 | 30,571 |
 | books, 51 KB | 46,581 | 39,412 | 48,806 |
 | books x10, 510 KB | 465,810 | 394,120 | 490,922 |
+
+
+npm run bench:jsonld <dir> (JSON-LD of a page: HTML -> the values of its ld+json blocks; the jsonld-*.html pages of the .NET
+benchmarks, third-party pages saved locally, not in the repository; the last table without them)
+
+Node v26.13.1; median time per call and memory allocated per call
+
+| page | fasthtmlparser | cheerio + JSON.parse | htmlparser2 + JSON.parse | regex + JSON.parse |
+|---|---:|---:|---:|---:|
+| bbc, 375 KB | **1.96 ms**, 366 KB | 24.93 ms (12.7x), 13.7 MB (38x) | 6.72 ms (3.4x), 1.1 MB (3x) | 230 μs (0.1x), 5 KB (0x) |
+| engadget, 342 KB | **1.66 ms**, 401 KB | 22.23 ms (13.4x), 11.6 MB (30x) | 8.05 ms (4.9x), 1.4 MB (3x) | 164 μs (0.1x), 19 KB (0x) |
+| guardian-1, 1134 KB | **5.97 ms**, 275 KB | 58.96 ms (9.9x), 37.6 MB (140x) | 10.91 ms (1.8x), 1.1 MB (4x) | 562 μs (0.1x), 6 KB (0x) |
+| nike, 797 KB | **5.09 ms**, 618 KB | 48.45 ms (9.5x), 28.6 MB (47x) | 10.18 ms (2.0x), 1.7 MB (3x) | 520 μs (0.1x), 33 KB (0x) |
+| nytimes-5, 923 KB | **4.71 ms**, 260 KB | 45.18 ms (9.6x), 31.0 MB (122x) | 7.69 ms (1.6x), 911 KB (4x) | 476 μs (0.1x), 12 KB (0x) |
+| schema-org-context-object, 449 KB | **2.46 ms**, 247 KB | 26.72 ms (10.8x), 16.5 MB (68x) | 5.95 ms (2.4x), 815 KB (3x) | 280 μs (0.1x), 29 KB (0x) |
+| theverge, 208 KB | **1.07 ms**, 126 KB | 13.61 ms (12.8x), 7.9 MB (64x) | 2.98 ms (2.8x), 530 KB (4x) | 119 μs (0.1x), 14 KB (0x) |
+| wikipedia-2, 1016 KB | **6.33 ms**, 2.0 MB | 90.57 ms (14.3x), 48.6 MB (24x) | 33.12 ms (5.2x), 6.9 MB (3x) | 485 μs (0.1x), 5 KB (0x) |
+| wikipedia-jsonld, 172 KB | **1.34 ms**, 422 KB | 13.86 ms (10.3x), 8.3 MB (20x) | 6.38 ms (4.7x), 1.4 MB (3x) | 114 μs (0.1x), 5 KB (0x) |
+| page | fasthtmlparser | cheerio + JSON.parse | htmlparser2 + JSON.parse | regex + JSON.parse |
+|---|---:|---:|---:|---:|
+| books + JSON-LD, 10 KB | **65.1 μs**, 27 KB | 917 μs (14.1x), 583 KB (21x) | 328 μs (5.0x), 96 KB (4x) | 5.9 μs (0.1x), 4 KB (0x) |
