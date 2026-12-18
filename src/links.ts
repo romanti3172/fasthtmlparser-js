@@ -932,7 +932,8 @@ export function isSystemUriHttp(url: string): boolean {
   if (scheme !== 'http' && scheme !== 'https') return false;
   const rest = url.slice(colon + 1);
   if (!((rest[0] === '/' || rest[0] === '\\') && (rest[1] === '/' || rest[1] === '\\'))) return false;
-  const after = rest.slice(2).replace(/\\/g, '/');
+  // a backslash after the two slashes is in the host for System.Uri, which it does not take
+  const after = rest.slice(2);
   return systemUriAuthority('//' + after, after) !== null;
 }
 

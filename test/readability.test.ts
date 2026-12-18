@@ -284,6 +284,16 @@ for (const image of ['javascript:alert(1)', 'data:image/svg+xml,<svg onload=aler
   });
 }
 
+test('the image is an address System.Uri reads as an http one', () => {
+  // as .NET: a backslash may stand for the slashes after the scheme, not in the host
+  const image = (address: string) => parse(page(`<meta property="og:image" content="${address}">`, newsBody), 'https://news.example.com/x').article()?.image;
+  assert.equal(image('http:\\\\cdn.example.com/a.jpg'), 'http:\\\\cdn.example.com/a.jpg');
+  assert.equal(image('http:\\\\cdn.example.com\\a.jpg'), null);
+  assert.equal(image('https://exa mple.com/a.jpg'), null);
+  assert.equal(image('http://x:99999/a.jpg'), null);
+  assert.equal(image('//cdn.example.com/a.jpg'), 'https://cdn.example.com/a.jpg');
+});
+
 test('metadata from the meta tags when there is no JSON-LD', () => {
   const meta =
     '<meta property="og:title" content="The &amp; title"><meta property="og:site_name" content="Example News">' +

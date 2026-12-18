@@ -673,41 +673,75 @@ class ArticleExtractor {
         const ns = scanner.nameStart;
         const ne = scanner.nameEnd;
         const len = ne - ns;
-        // most attributes are none of these: their length tells
-        if (len < 2 || len > 11) continue;
+        // the name, by its length first: most attributes are none of these
+        let name = -1;
+        switch (len) {
+          case 2: if (equalsAsciiFold(source, ns, ne, 'id')) name = 1; break;
+          case 3: if (equalsAsciiFold(source, ns, ne, 'rel')) name = 9; break;
+          case 4:
+            if (equalsAsciiFold(source, ns, ne, 'href')) name = 11;
+            else if (equalsAsciiFold(source, ns, ne, 'role')) name = 5;
+            break;
+          case 5:
+            if (equalsAsciiFold(source, ns, ne, 'class')) name = 0;
+            else if (equalsAsciiFold(source, ns, ne, 'style')) name = 4;
+            break;
+          case 6: if (equalsAsciiFold(source, ns, ne, 'hidden')) name = 2; break;
+          case 7: if (equalsAsciiFold(source, ns, ne, 'summary')) name = 7; break;
+          case 8: if (equalsAsciiFold(source, ns, ne, 'itemprop')) name = 10; break;
+          case 9: if (equalsAsciiFold(source, ns, ne, 'datatable')) name = 8; break;
+          case 10: if (equalsAsciiFold(source, ns, ne, 'aria-modal')) name = 6; break;
+          case 11: if (equalsAsciiFold(source, ns, ne, 'aria-hidden')) name = 3; break;
+        }
+        if (name < 0) continue;
         const value = scanner.valueStart >= 0 ? source.slice(scanner.valueStart, scanner.valueEnd) : '';
-        if (equalsAsciiFold(source, ns, ne, 'class')) {
-          if (this.cls[i] === null) this.cls[i] = decodeValue(value);
-        } else if (equalsAsciiFold(source, ns, ne, 'id')) {
-          if (this.id[i] === null) this.id[i] = decodeValue(value);
-        } else if (equalsAsciiFold(source, ns, ne, 'hidden')) {
-          flags |= hidden;
-        } else if (equalsAsciiFold(source, ns, ne, 'aria-hidden')) {
-          if (equalFold(trimSpace(value), 'true')) flags |= hidden;
-        } else if (equalsAsciiFold(source, ns, ne, 'style')) {
-          if (this.re.hiddenStyle.test(decodeValue(value))) flags |= hidden;
-        } else if (equalsAsciiFold(source, ns, ne, 'role')) {
-          const role = trimSpace(value);
-          for (const unlikely of unlikelyRoles) {
-            if (equalFold(role, unlikely)) flags |= unlikelyRole;
+        switch (name) {
+          case 0:
+            if (this.cls[i] === null) this.cls[i] = decodeValue(value);
+            break;
+          case 1:
+            if (this.id[i] === null) this.id[i] = decodeValue(value);
+            break;
+          case 2:
+            flags |= hidden;
+            break;
+          case 3:
+            if (equalFold(trimSpace(value), 'true')) flags |= hidden;
+            break;
+          case 4:
+            if (this.re.hiddenStyle.test(decodeValue(value))) flags |= hidden;
+            break;
+          case 5: {
+            const role = trimSpace(value);
+            for (const unlikely of unlikelyRoles) {
+              if (equalFold(role, unlikely)) flags |= unlikelyRole;
+            }
+            if (equalFold(role, 'presentation')) flags |= presentation;
+            if (equalFold(role, 'dialog')) dialog = true;
+            break;
           }
-          if (equalFold(role, 'presentation')) flags |= presentation;
-          if (equalFold(role, 'dialog')) dialog = true;
-        } else if (equalsAsciiFold(source, ns, ne, 'aria-modal')) {
-          modal = equalFold(trimSpace(value), 'true');
-        } else if (equalsAsciiFold(source, ns, ne, 'summary')) {
-          if (trimSpace(value) !== '') this.tableHints[i] |= hasSummary;
-        } else if (equalsAsciiFold(source, ns, ne, 'datatable')) {
-          if (trimSpace(value) === '0') this.tableHints[i] |= notDataTable;
-        } else if (equalsAsciiFold(source, ns, ne, 'rel')) {
-          if (equalFold(trimSpace(value), 'author')) flags |= authorMark;
-        } else if (equalsAsciiFold(source, ns, ne, 'itemprop')) {
-          if (indexFold(value, 'author') >= 0) flags |= authorMark;
-          if (indexFold(value, 'name') >= 0) flags |= itempropName;
-        } else if (equalsAsciiFold(source, ns, ne, 'href')) {
-          let k = 0;
-          while (k < value.length && isUnicodeSpace(value.charCodeAt(k))) k++;
-          if (value.charCodeAt(k) === 35) flags |= hashLink;
+          case 6:
+            modal = equalFold(trimSpace(value), 'true');
+            break;
+          case 7:
+            if (trimSpace(value) !== '') this.tableHints[i] |= hasSummary;
+            break;
+          case 8:
+            if (trimSpace(value) === '0') this.tableHints[i] |= notDataTable;
+            break;
+          case 9:
+            if (equalFold(trimSpace(value), 'author')) flags |= authorMark;
+            break;
+          case 10:
+            if (indexFold(value, 'author') >= 0) flags |= authorMark;
+            if (indexFold(value, 'name') >= 0) flags |= itempropName;
+            break;
+          case 11: {
+            let k = 0;
+            while (k < value.length && isUnicodeSpace(value.charCodeAt(k))) k++;
+            if (value.charCodeAt(k) === 35) flags |= hashLink;
+            break;
+          }
         }
       }
       if (modal && dialog) flags |= modalDialog;
