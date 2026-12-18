@@ -379,6 +379,8 @@ test('addresses are resolved as System.Uri resolves them', () => {
     ['//a:99999/x', '//a:99999/x'], ['//a\\b/x', '//a\\b/x'], ['\\\\a\\b\\c?x#y', 'file://a/b/c%3Fx%23y'], ['\\/a/x', 'https://a/x'], ['\\\\', 'https://shop.example.com//'],
     ['file://///etc/x', 'file://etc/x'], ['FILE:///C:/a b', 'file:///C:/a b'], ['file:///etc/../x', 'file:///x'], ['c:\\x', 'file:///c:/x'], ['file:/x', 'file:/x'],
     ['c:', 'https://shop.example.com/p/c:'], ['https:?q', 'https://shop.example.com/p/?q'],
+    ['FILE://C:/a b', 'file:///C:/a b'], ['file://c:x', 'file://c:x'], ['file://1/x', 'file://0.0.0.1/x'], ['file://', 'file:///'],
+    ['file:////e,t/x', 'file:////e,t/x'], ['//[::1]8080/x', 'https://[::1]/8080/x'], ['/\\/p', 'https://shop.example.com///p'],
   ];
   const item = read(page(JSON.stringify(Object.fromEntries([['@type', 'T'], ...cases.map(([u], i) => ['u' + i, u])]))), 'https://shop.example.com/p/1').items[0];
   cases.forEach(([u, want], i) => assert.equal(item.getUrl('u' + i), want, u));

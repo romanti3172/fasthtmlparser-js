@@ -811,6 +811,14 @@ export function resolveUriString(base: Url, url: string): string {
   if (unc !== undefined) return unc ?? url;
   if (/^file:[\\/]{2}/i.test(url)) {
     let rest = url.slice(5).replace(/\\/g, '/');
+    if (rest === '//') return 'file:///';
+    if (/^\/\/[A-Za-z]:$/.test(rest)) return url;
+    if (/^\/\/[A-Za-z]:\//.test(rest)) rest = '/' + rest; // "file://C:/x": a drive, not a host
+    else if (!rest.startsWith('///')) {
+      const checked = systemUriAuthority(rest, rest.slice(2)); // "file://c:x" stays as it is, "file://1/x" is 0.0.0.1
+      if (checked === null) return url;
+      rest = checked;
+    }
     if (rest.startsWith('////')) {
       // "file:////server/share": a UNC path, with a host System.Uri takes, or the address stays as it is
       rest = rest.replace(/^\/+/, '');
