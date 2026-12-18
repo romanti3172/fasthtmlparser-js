@@ -12,6 +12,7 @@ import { clearTagsLineBreaks } from './textlines.ts';
 import { absoluteUrl, afterScheme, correctLink, type Url } from './links.ts';
 import { cachedCss, type CssTree } from './css.ts';
 import { cachedXPath } from './xpath.ts';
+import { HtmlForm, TagAttribute, attributes, formOwner } from './forms.ts';
 
 /** A tag name for the shortcuts: a `Tag` value or any name. */
 export type TagName = Tag | string;
@@ -113,6 +114,11 @@ export class HtmlDocument {
   /** The first value an XPath expression selects, or "". */
   xpathValue(expression: string): string {
     return cachedXPath(expression).value(this) ?? '';
+  }
+
+  /** All forms of the document, in document order. */
+  forms(): HtmlForm[] {
+    return this.findAll(by(Tag.Form)).map((f) => new HtmlForm(f));
   }
 
   // <shortcuts document>
@@ -377,6 +383,15 @@ export class HtmlNode {
     return hasClass(this, cls);
   }
 
+  /**
+   * All attributes of the tag in source order, as a browser reads them: names in lower case, values decoded, and of
+   * attributes with the same name only the first one (`<a id=1 ID=2>` has one id, `1`). Empty for a comment, a
+   * doctype or an XML declaration. `attrs()` gives the names and values as written.
+   */
+  attributes(): TagAttribute[] {
+    return attributes(this);
+  }
+
   /** Every attribute of the opening tag: [name, raw value] pairs in source order. */
   attrs(): [string, string][] {
     const out: [string, string][] = [];
@@ -414,6 +429,23 @@ export class HtmlNode {
   /** The number of a tel: link (everything after the first ':'), or "". */
   hrefTelephone(): string {
     return afterScheme(attrRaw(this, Attr.Href), 'tel');
+  }
+
+  // ----- forms -----
+
+  /**
+   * The form of the tag: the tag itself when it is a `<form>`; for a control with `form="id"` the form with that id;
+   * otherwise the nearest enclosing `<form>`. Null when there is none.
+   */
+  form(): HtmlForm | null {
+    if (this.key === Tag.Form) return new HtmlForm(this);
+    const owner = formOwner(this);
+    return owner === null ? null : new HtmlForm(owner);
+  }
+
+  /** The forms inside this tag, in document order. */
+  forms(): HtmlForm[] {
+    return this.findAll(by(Tag.Form)).map((f) => new HtmlForm(f));
   }
 
   // ----- navigation -----
