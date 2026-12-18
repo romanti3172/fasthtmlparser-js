@@ -298,7 +298,7 @@ const fixtures: [string, string][] = [
 
 test('markdown of the fixture pages is the saved Markdown of .NET', () => {
   for (const [path, url] of fixtures) {
-    const saved = fixture(path.replace(/\.html$/, '.md')).replaceAll('\r\n', '\n');
+    const saved = fixture(path.replace(/\.html$/, '.md'));
     assert.equal(parse(fixture(path), url).markdown() + '\n', saved, path);
   }
 });
