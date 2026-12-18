@@ -169,7 +169,20 @@ link `[text](address)`), `""` when nothing in it is shown; `htmlToMarkdown("")` 
 - One pass over the parsed tags, no object per tag, linear time on any markup (deep nesting, huge `colspan` and
   `rowspan`, thousands of unclosed tags). Lines end with LF; the result has no line break at its start or end.
 
-<!-- markdown benchmark -->
+Benchmark: `cd bench && npm install && npm run bench:markdown` (Node 26, AMD Ryzen 7 3800X, Windows). The time is the
+median per call, parsing included; the memory is what one call allocates. turndown 7.2.5 runs with its GitHub tables
+plugin, on its own DOM (domino) and on a page parsed by linkedom or jsdom, as it is used in Node.
+
+| Page: HTML → Markdown | fasthtmlparser | turndown | turndown + linkedom | turndown + jsdom | node-html-markdown |
+|---|---:|---:|---:|---:|---:|
+| quotes, 11 KB | **235 μs, 80 KB** | 2.81 ms, 1.2 MB | 3.14 ms, 1.3 MB | 14.91 ms, 5.7 MB | 926 μs, 2.2 MB |
+| laptops, 38 KB | **555 μs, 143 KB** | 7.45 ms, 3.5 MB | 7.93 ms, 3.4 MB | 35.45 ms, 16.8 MB | 2.23 ms, 5.4 MB |
+| tables, 15 KB | **307 μs, 105 KB** | 6.01 ms, 2.5 MB | fails ¹ | 29.06 ms, 14.2 MB | 1.57 ms, 3.0 MB |
+| books, 51 KB | **919 μs, 181 KB** | 10.66 ms, 5.6 MB | 8.99 ms, 3.8 MB | 38.74 ms, 17.3 MB | 3.54 ms, 7.6 MB |
+| books x10, 510 KB | **9.48 ms, 1.6 MB** | 97.90 ms, 55.0 MB | ² | 321.54 ms, 142.1 MB | 114.33 ms, 78.4 MB |
+
+¹ The tables plugin reads `table.rows`, which linkedom does not have. ² linkedom keeps only the first of the ten
+`<html>` elements of the page, a tenth of the text. The full output is in `bench-results.txt`.
 
 ## Same results as the .NET version
 
