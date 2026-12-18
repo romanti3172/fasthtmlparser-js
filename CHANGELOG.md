@@ -15,6 +15,20 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   `enctype`, `controls()` and `fields(submitter?)`: the `[name, value]` pairs a browser submits (ready for
   `URLSearchParams` and `FormData`), by the HTML form-submission rules (disabled controls and fieldsets, checkboxes and
   radio buttons, selects, textareas, `form="id"`, the submitter, image buttons, CR LF line breaks).
+- HTML to Markdown: `HtmlDocument.markdown(options?)`, `HtmlNode.markdown(options?)` and `htmlToMarkdown(html, options?)`
+  with `MarkdownOptions` (`links`, `images`): headings, lists, task lists, definition lists, links, images (also lazy
+  ones from `data-src`), GitHub tables with `colspan` / `rowspan`, code spans and fenced code blocks with their
+  language, quotes, emphasis; links absolute against the page URL. A port of `Markdown()` of the .NET version with the
+  same output, char for char, on the 613 pages of the conformance data (`test/features.test.ts`), in one pass over
+  the tags and in linear time on any markup (`test/markdown.test.ts`). Benchmark against turndown and
+  node-html-markdown: `npm run bench:markdown` in `bench/`.
 - Conformance with the .NET version for these features (`test/features.test.ts`) on 613 pages. The conformance tool in
   `tools/conformance` is the new canonical copy from z3l.FastHtmlParser, and `testdata/features` holds the .NET data
   of all features (Markdown, Sanitize, JSON-LD and Article too, for the next stages); it is not in the npm package.
+
+### Changed
+
+- `href()` and `src()` resolve links as `System.Uri` does where they did not before: `( ) ! ' * [ ]` and the escapes
+  written in a path stay as they are when the path is escaped again (`/a b/c(d)` gave `c%28d%29`), and a link with
+  control chars or with a `:` in its first segment and no valid scheme before it (`jav&#9;ascript:x`, `java script:x`,
+  `x y:z`) is resolved as a relative link instead of being returned as written.
