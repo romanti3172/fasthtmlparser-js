@@ -459,8 +459,8 @@ const decimalMax = (1n << 96n) - 1n;
 /**
  * The number as .NET's `decimal` holds it, written as decimal.ToString(InvariantCulture) writes it ("1.50" keeps
  * its zero, "1e3" is "1000"): at most 28 digits after the point and a 96-bit integer of digits, rounded half to
- * even (as decimal.Parse; a JSON number as Utf8JsonReader.TryGetDecimal reads it, which takes a tie at the 30th
- * digit up). Null when it is too big. `text` is a JSON number, or (with json false) the sign, digits and a point.
+ * even (as decimal.Parse; a JSON number as Utf8JsonReader.TryGetDecimal reads it, which rounds a tie up from the
+ * 30th digit it counts on). Null when it is too big. `text` is a JSON number, or (with json false) the sign, digits and a point.
  */
 export function toDecimal(text: string, json = true): string | null {
   let i = 0;
@@ -475,6 +475,7 @@ export function toDecimal(text: string, json = true): string | null {
   // the significant digits (leading zeros dropped, trailing ones kept, at most 30) and where the point is
   let digits = '';
   let nonZeroTail = false;
+  let counted = 0;
   let scale = 0;
   let seenDigit = false;
   let seenPoint = false;
@@ -486,6 +487,9 @@ export function toDecimal(text: string, json = true): string | null {
     }
     if (!isDigit(c)) break;
     seenDigit = true;
+    // Utf8JsonReader (Utf8Parser) counts the digits after the point with their leading zeros, and takes a non-zero
+    // digit from the 30th it counts on (that one too) as a non-zero tail: a tie there is rounded up
+    if (json && (seenPoint || c !== 48 || digits !== '') && ++counted >= 30 && c !== 48) nonZeroTail = true;
     if (c !== 48 || digits !== '') {
       if (digits.length < 30) digits += text[i];
       else if (c !== 48) nonZeroTail = true;
@@ -534,8 +538,7 @@ export function toDecimal(text: string, json = true): string | null {
   // rounded by the digits left: half to even
   if (at < digits.length && digits.charCodeAt(at) >= 53) {
     let up = true;
-    // Utf8JsonReader.TryGetDecimal rounds a tie at the 30th digit up, decimal.Parse to even
-    if (digits.charCodeAt(at) === 53 && (m & 1n) === 0n && !(json && at === 29)) {
+    if (digits.charCodeAt(at) === 53 && (m & 1n) === 0n) {
       let zeroTail = !nonZeroTail;
       for (let k = at + 1; k < digits.length && zeroTail; k++) zeroTail = digits.charCodeAt(k) === 48;
       if (zeroTail) up = false;

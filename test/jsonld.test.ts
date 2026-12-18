@@ -365,6 +365,18 @@ test('decimals as .NET reads and writes them', () => {
     ['0.00000000000000000000000000005', '0.0000000000000000000000000000'],
   ];
   for (const [text, want] of cases) assert.equal(toDecimal(text), want, text);
+  // a tie: decimal.Parse (a string) rounds to even; Utf8JsonReader (a JSON number) rounds it up from the 30th digit it
+  // counts on, the zeros after the point included
+  for (const [text, json, string] of [
+    ['1.00000000000000000000000000005', '1.0000000000000000000000000001', '1.0000000000000000000000000000'],
+    ['0.000593055076442906802861804185e1', '0.0059305507644290680286180419', null],
+    ['0.00593055076442906802861804185e0', '0.0059305507644290680286180418', null],
+    ['0.000000000000000000000000000250', '0.0000000000000000000000000002', '0.0000000000000000000000000002'],
+    ['0.12345678901234567890123456785', '0.1234567890123456789012345678', '0.1234567890123456789012345678'],
+  ]) {
+    assert.equal(toDecimal(text!), json, text!);
+    if (string !== null) assert.equal(toDecimal(text!, false), string, text!);
+  }
 });
 
 test('addresses are resolved as System.Uri resolves them', () => {
