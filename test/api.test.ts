@@ -216,3 +216,20 @@ test('XPath on nested nodes is linear', async (t) => {
     });
   }
 });
+
+test('href() resolves the links System.Uri reads in its own way as it does', () => {
+  // what AttributeHref() gives in .NET 10 on Windows
+  const cases: [string, string][] = [
+    ['15%, 250 г', 'https://shop.example.com/p/15%25, 250 г'], ['A\\B\\x', 'https://shop.example.com/p/A/B/x'], ['\\u12', 'https://shop.example.com/u12'],
+    ['//#x', '//#x'], ['/\\p/#x', 'https://shop.example.com//p/#x'], ["#a ']", "https://shop.example.com/p/1#a ']"], ['/p/#\tx', 'https://shop.example.com/p/#\tx'],
+    ['//a,b/x', '//a,b/x'], ['//1/x', 'https://0.0.0.1/x'], ['//[fe80::1%eth0]/x', 'https://[fe80::1]/x'], ['//a:99999/x', '//a:99999/x'],
+    ['\\\\a\\b\\c?x#y', 'https://shop.example.com//a/b/c?x#y'], ['\\/a/x', 'https://a/x'], ['https:/p/x', 'https://shop.example.com/p/x'],
+    ['https:?q', 'https://shop.example.com/p/?q'], ['https://exa mple.com/', 'https://exa mple.com/'], ['HTTP:/x', 'HTTP:/x'], ['c:/x', 'https://shop.example.com/p/c:/x'],
+    ['c:', 'https://shop.example.com/p/c:'], ['1a:b', 'https://shop.example.com/p/1a:b'], ['\ufffdx', 'https://shop.example.com/p/%EF%BF%BDx'],
+  ];
+  const html = cases.map(([href]) => `<a href="${href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">x</a>`).join('');
+  const links = parse(html, 'https://shop.example.com/p/1').css('a').map((a) => a.href());
+  cases.forEach(([href, want], i) => assert.equal(links[i], want, href));
+  // an IPv6 page URL keeps its brackets
+  assert.equal(parse('<a href="x">x</a>', 'http://[::1]:8080/a/b').cssFirst('a')!.href(), 'http://[::1]:8080/a/x');
+});

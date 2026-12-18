@@ -118,8 +118,8 @@ function shouldEscape(c: number, mode: Mode): boolean {
           return false;
       }
   }
-  // and System.Uri keeps '[' and ']' of a fragment too ("#a]")
-  if (mode === Mode.Fragment && (c === 33 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
+  // and System.Uri keeps ' [ ] of a fragment too ("#a]")
+  if (mode === Mode.Fragment && (c === 33 || c === 39 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
   // System.Uri keeps these as they are in a path, also where the path is escaped again (a space in it): "/a b/c(d)"
   if (mode === Mode.Path && (c === 33 || c === 39 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
   return true;
@@ -531,7 +531,8 @@ function displayString(u: Url): string {
       b += '//';
       if (u.user !== null) b += u.user + '@';
       const [host, port] = splitHostPort(u.host);
-      b += toBytes(fromBytes(host).toLowerCase());
+      const lower = toBytes(fromBytes(host).toLowerCase());
+      b += u.host.startsWith('[') ? '[' + lower + ']' : lower;
       if (port !== '' && port !== defaultPorts[u.scheme.toLowerCase()]) b += ':' + port;
     }
     let path = escapedPath(u);
@@ -556,6 +557,36 @@ export function absoluteUrl(s: string): Url | null {
   }
 }
 
+/**
+ * The index of the ':' after the scheme the address starts with, when the scheme has two chars or more ("x1:",
+ * "https:"): a letter, then letters, digits, '+', '-', '.'. 0 when there is none.
+ */
+export function schemeEnd(url: string): number {
+  const first = url.charCodeAt(0) | 0x20;
+  if (!(first >= 97 && first <= 122)) return 0;
+  for (let i = 1; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    if (c === 58) return i >= 2 ? i : 0;
+    const l = c | 0x20;
+    if (!((l >= 97 && l <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46)) return 0;
+  }
+  return 0;
+}
+
+/**
+ * The link without its scheme when it is the scheme of the page with no "//" after it ("https:/p", "https:x"), which
+ * System.Uri reads as a relative link (as RFC 3986 allows for old parsers); null for any other link.
+ */
+export function withoutPageScheme(base: Url, link: string): string | null {
+  const colon = schemeEnd(link);
+  if (colon === 0 || !equalFold(link.slice(0, colon), base.scheme)) return null;
+  const rest = link.slice(colon + 1);
+  const slashes = (rest[0] === '/' || rest[0] === '\\') && (rest[1] === '/' || rest[1] === '\\');
+  if (slashes) return null;
+  // "https:?q" is the query of the folder of the page, not of the page
+  return rest.startsWith('?') || rest.startsWith('#') ? './' + rest : rest;
+}
+
 /** A link with its own scheme ("https://…", "mailto:…", "file:…"). "/path" and "//host/path" are relative. */
 export function isAbsoluteLink(link: string): boolean {
   try {
@@ -573,8 +604,16 @@ export function isAbsoluteLink(link: string): boolean {
 export function correctLink(raw: string, pageUrl: string, base: Url | null): string {
   if (raw === '') return pageUrl;
   const link = decode(raw, true);
-  if (base === null || isAbsoluteLink(link)) return link;
-  return resolveRelative(base, trimSpace(link)) ?? link;
+  if (base === null) return link;
+  const trimmed = trimSpace(link);
+  // as System.Uri: "https:/p" on an https page is relative, another link with a scheme stays as written (also one it
+  // cannot read), and a Windows path ("c:/x") is a relative path
+  const relative = withoutPageScheme(base, trimmed);
+  if (relative !== null) return resolveRelative(base, relative) ?? link;
+  if (schemeEnd(trimmed) > 0) return link;
+  if (/^[A-Za-z]:([\\/]|$)/.test(trimmed)) return resolveRelative(base, './' + trimmed) ?? link;
+  if (isAbsoluteLink(link)) return link;
+  return resolveRelative(base, trimmed) ?? link;
 }
 
 /** The link resolved against base and written as System.Uri writes it; null when it cannot be resolved. */
@@ -582,14 +621,17 @@ export function resolveRelative(base: Url, link: string): string | null {
   const written = link;
   link = asSystemUri(base, link);
   if (link.startsWith('//')) {
-    if (written.startsWith('//') || written.startsWith('\\\\')) {
-      if (!hasSystemUriHost(link)) return null;
+    if (written.startsWith('//') || written.startsWith('\\/')) {
+      const checked = systemUriAuthority(link, written.slice(2));
+      if (checked === null) return null;
+      link = checked;
     } else {
-      // "/\p": a path that starts with "//", not a host; System.Uri keeps both slashes
-      const resolved = resolveRelative(base, link.slice(1));
+      // "/\p": a path that starts with "//", not a host; System.Uri keeps all the slashes
+      const slashes = /^\/+/.exec(link)![0].length;
+      const resolved = resolveRelative(base, '/' + link.slice(slashes));
       if (resolved === null || base.host === '') return resolved;
       const path = resolved.indexOf('/', resolved.indexOf('//') + 2);
-      return path < 0 ? resolved : resolved.slice(0, path) + '/' + resolved.slice(path);
+      return path < 0 ? resolved : resolved.slice(0, path) + '/'.repeat(slashes - 1) + resolved.slice(path);
     }
   }
   // a control char (in the fragment too) is kept as it is, not escaped: resolved hidden, below
@@ -626,19 +668,90 @@ export function resolveRelative(base: Url, link: string): string | null {
 
 const hideBase = 0xe000;
 
-/** Whether the network-path reference ("//host/path") has a host System.Uri takes: not empty, no '*' or space. */
-function hasSystemUriHost(link: string): boolean {
-  let end = 2;
+/**
+ * A UNC path ("\\\\server\\share\\a.png") as System.Uri reads it where it is not asked for a relative link (on Windows):
+ * a file URL of its own ("file://server/share/a.png"; no port, '?' and '#' are chars of the path). Null when the
+ * server is not a valid host (the link stays as written), undefined when the link is no UNC path.
+ */
+export function uncFileUrl(base: Url, link: string): string | null | undefined {
+  if (!link.startsWith('\\\\')) return undefined;
+  const rest = link.slice(2).replace(/\\/g, '/').replace(/^\/+/, '');
+  const slash = rest.indexOf('/');
+  const host = slash < 0 ? rest : rest.slice(0, slash);
+  if (host === '') return undefined; // "\\\\" alone: a path
+  if (host.indexOf(':') >= 0 || /[?#]/.test(host)) return null;
+  const authority = systemUriAuthority('//' + host, host);
+  const path = slash < 0 ? '' : rest.slice(slash).replace(/\?/g, '%3F').replace(/#/g, '%23');
+  return authority === null ? null : resolveRelative(base, 'file:' + authority + path);
+}
+
+/**
+ * The network-path reference ("//host/path") with its host as System.Uri reads it, or null when System.Uri takes no
+ * host from it: a name of letters, digits, '-', '_', '.' and non-ASCII chars (no empty label but the last), an IPv4
+ * address also in the old short, octal and hex forms ("//1" is 0.0.0.1, "//0x7f.1" 127.0.0.1), an IPv6 address
+ * in brackets (its zone left out), and a port up to 65535. `written` is the authority and the rest as written, to
+ * find a backslash in the authority, which System.Uri does not take.
+ */
+export function systemUriAuthority(link: string, written: string): string | null {
+  let end = 0;
+  while (end < written.length && '/?#'.indexOf(written[end]) < 0) end++;
+  if (written.slice(0, end).indexOf('\\') >= 0) return null;
+  end = 2;
   while (end < link.length && '/?#'.indexOf(link[end]) < 0) end++;
-  let host = link.slice(link.lastIndexOf('@', end - 1) + 1 || 2, end);
-  if (host.startsWith('[')) return host.indexOf(']') > 1;
-  const colon = host.lastIndexOf(':');
-  if (colon >= 0) host = host.slice(0, colon);
-  if (host === '') return false;
-  for (let i = 0; i < host.length; i++) {
-    if ('*<>"{}|^`\\ %'.indexOf(host[i]) >= 0 || host.charCodeAt(i) < 0x20) return false;
+  const at = link.lastIndexOf('@', end - 1);
+  const hostStart = at >= 2 ? at + 1 : 2;
+  let hostPort = link.slice(hostStart, end);
+  let port = '';
+  let host: string;
+  if (hostPort.startsWith('[')) {
+    const close = hostPort.indexOf(']');
+    if (close < 0) return null;
+    host = hostPort.slice(1, close);
+    const zone = host.indexOf('%');
+    if (zone >= 0) host = host.slice(0, zone);
+    if (!/^[0-9A-Fa-f:.]+$/.test(host) || host.indexOf(':') < 0) return null;
+    host = '[' + host + ']';
+    const rest = hostPort.slice(close + 1);
+    if (rest !== '' && !rest.startsWith(':')) {
+      // "//[::1]x/y": what follows the address is the path
+      return link.slice(0, hostStart) + host + '/' + rest + link.slice(end);
+    }
+    port = rest.slice(1);
+  } else {
+    const colon = hostPort.lastIndexOf(':');
+    host = colon >= 0 ? hostPort.slice(0, colon) : hostPort;
+    port = colon >= 0 ? hostPort.slice(colon + 1) : '';
+    if (host === '' || host.startsWith('.') || host.indexOf('..') >= 0) return null;
+    for (let i = 0; i < host.length; i++) {
+      const c = host.charCodeAt(i);
+      if (c < 0x80 && !isAlnumByte(c) && c !== 45 && c !== 95 && c !== 46) return null;
+    }
+    host = ipv4(host) ?? host;
   }
-  return true;
+  if (!/^[0-9]*$/.test(port) || (port !== '' && Number(port) > 65535)) return null;
+  hostPort = port === '' ? host : host + ':' + port;
+  return link.slice(0, hostStart) + hostPort + link.slice(end);
+}
+
+/** The host as a dotted IPv4 address when it is one in the forms inet_aton reads ("1", "1.2.3", "0x7f.1", "010.1"). */
+function ipv4(host: string): string | null {
+  const parts = host.split('.');
+  if (parts.length > 4) return null;
+  const values: number[] = [];
+  for (const part of parts) {
+    let value: number;
+    if (/^0[xX][0-9A-Fa-f]+$/.test(part)) value = parseInt(part.slice(2), 16);
+    else if (/^0[0-7]*$/.test(part)) value = part.length > 1 ? parseInt(part.slice(1), 8) : 0;
+    else if (/^[1-9][0-9]*$/.test(part)) value = Number(part);
+    else return null;
+    values.push(value);
+  }
+  const last = values.length - 1;
+  for (let i = 0; i < last; i++) if (values[i] > 255) return null;
+  if (values[last] >= 256 ** (4 - last)) return null;
+  let address = values[last];
+  for (let i = 0; i < last; i++) address += values[i] * 256 ** (3 - i);
+  return [address >>> 24, (address >>> 16) & 255, (address >>> 8) & 255, address & 255].join('.');
 }
 
 /** Schemes whose paths System.Uri reads with '\\' as '/'. */

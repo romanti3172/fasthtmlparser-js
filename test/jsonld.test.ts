@@ -367,6 +367,23 @@ test('decimals as .NET reads and writes them', () => {
   for (const [text, want] of cases) assert.equal(toDecimal(text), want, text);
 });
 
+test('addresses are resolved as System.Uri resolves them', () => {
+  // what getUrl gives in .NET 10 on Windows, on https://shop.example.com/p/1
+  const cases: [string, string][] = [
+    ['15%, 250 г', 'https://shop.example.com/p/15%25, 250 г'], ['A\\B\\x', 'https://shop.example.com/p/A/B/x'], ['\\u12', 'https://shop.example.com/u12'],
+    ['\ufffdx', 'https://shop.example.com/p/%EF%BF%BDx'], ['https://exa mple.com/', 'https://exa mple.com/'], ['https:/p/x', 'https://shop.example.com/p/x'],
+    ['HTTPS:x', 'https://shop.example.com/p/x'], ['https:/\\x/y', 'https:/\\x/y'], ['//#x', '//#x'], ['//*p/#x', '//*p/#x'], ['/\\p/#x', 'https://shop.example.com//p/#x'],
+    ['#a ]', 'https://shop.example.com/p/1#a ]'], ["#a '", "https://shop.example.com/p/1#a '"], ['/p/#\tx', 'https://shop.example.com/p/#\tx'],
+    ['//a,b/x', '//a,b/x'], ['//a_b.com/x', 'https://a_b.com/x'], ['//1/x', 'https://0.0.0.1/x'], ['//0x1.0x2.3/x', 'https://1.2.0.3/x'],
+    ['//010.1/x', 'https://8.0.0.1/x'], ['//[fe80::1%eth0]/x', 'https://[fe80::1]/x'], ['//[::1]:8080/x', 'https://[::1]:8080/x'], ['//[zz]/x', '//[zz]/x'],
+    ['//a:99999/x', '//a:99999/x'], ['//a\\b/x', '//a\\b/x'], ['\\\\a\\b\\c?x#y', 'file://a/b/c%3Fx%23y'], ['\\/a/x', 'https://a/x'], ['\\\\', 'https://shop.example.com//'],
+    ['file://///etc/x', 'file://etc/x'], ['FILE:///C:/a b', 'file:///C:/a b'], ['file:///etc/../x', 'file:///x'], ['c:\\x', 'file:///c:/x'], ['file:/x', 'file:/x'],
+    ['c:', 'https://shop.example.com/p/c:'], ['https:?q', 'https://shop.example.com/p/?q'],
+  ];
+  const item = read(page(JSON.stringify(Object.fromEntries([['@type', 'T'], ...cases.map(([u], i) => ['u' + i, u])]))), 'https://shop.example.com/p/1').items[0];
+  cases.forEach(([u, want], i) => assert.equal(item.getUrl('u' + i), want, u));
+});
+
 // ----- the JSON reader -----
 
 test('the JSON reader accepts and rejects what System.Text.Json does', () => {
