@@ -921,6 +921,21 @@ export function resolveUriString(base: Url, url: string): string {
   return resolveRelative(base, url) ?? url;
 }
 
+/**
+ * Whether System.Uri reads the address as an absolute http or https one (`Uri.TryCreate(url, UriKind.Absolute)` with
+ * that scheme): the scheme, two slashes (or backslashes) and a host it takes.
+ */
+export function isSystemUriHttp(url: string): boolean {
+  const colon = schemeEnd(url);
+  if (colon === 0) return false;
+  const scheme = url.slice(0, colon).toLowerCase();
+  if (scheme !== 'http' && scheme !== 'https') return false;
+  const rest = url.slice(colon + 1);
+  if (!((rest[0] === '/' || rest[0] === '\\') && (rest[1] === '/' || rest[1] === '\\'))) return false;
+  const after = rest.slice(2).replace(/\\/g, '/');
+  return systemUriAuthority('//' + after, after) !== null;
+}
+
 /** The file URL written as System.Uri writes it: "file:///etc/x", "file://server/share". */
 function fileUrl(base: Url, url: string): string | null {
   const resolved = resolveRelative(base, url);

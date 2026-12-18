@@ -393,6 +393,38 @@ function nextAttribute(s: string, pos: number, end: number): number {
   }
 }
 
+/**
+ * @internal The attributes of an opening tag as the .NET AttributeScanner reads them (Unicode whitespace), for the
+ * article extractor: positions in the source; valueStart is -1 for an attribute without a value.
+ */
+export class SourceAttributeScanner {
+  nameStart = 0;
+  nameEnd = 0;
+  valueStart = -1;
+  valueEnd = -1;
+  private pos: number;
+  private readonly s: string;
+  private readonly end: number;
+
+  /** s[tagStart..openEnd): the opening tag without its '>'. */
+  constructor(s: string, tagStart: number, openEnd: number) {
+    this.s = s;
+    this.end = openEnd;
+    this.pos = attributesStart(s, tagStart, openEnd);
+  }
+
+  next(): boolean {
+    const p = nextAttribute(this.s, this.pos, this.end);
+    if (p < 0) return false;
+    this.pos = p;
+    this.nameStart = scanNameStart;
+    this.nameEnd = scanNameEnd;
+    this.valueStart = scanValueStart;
+    this.valueEnd = scanValueEnd;
+    return true;
+  }
+}
+
 // How many open elements endImplied looks through for the one to end. The parser nests at most 512 deep; the
 // bound keeps markup nested deeper than that, or open elements that are not nested (thousands of unclosed <font>),
 // from making the pass quadratic.

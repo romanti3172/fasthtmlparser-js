@@ -114,6 +114,8 @@ export function hasPreTag(s: string): boolean {
  */
 function stripTags(s: string, inPre: boolean): string {
   let out = '';
+  // the last char written, kept apart: reading it from out would flatten the string each time (quadratic)
+  let last = -1;
   let pendingSpace = false;
   let preDepth = inPre ? 1 : 0;
   let run = -1; // start of the current run of text chars
@@ -124,36 +126,41 @@ function stripTags(s: string, inPre: boolean): string {
     if (c === 60 && isMarkupStart(s, i)) {
       if (run >= 0) {
         out += s.slice(run, i);
+        last = s.charCodeAt(i - 1);
         run = -1;
       }
-      const last = skipMarkup(s, i);
-      if (last < 0) break;
+      const markupEnd = skipMarkup(s, i);
+      if (markupEnd < 0) break;
       if (!inPre) preDepth = Math.max(0, preDepth + preTag(s, i));
       // only after a word: next to whitespace the tag changes nothing (and costs no lookup)
-      if (out.length > 0 && !pendingSpace && !isUnicodeSpace(out.charCodeAt(out.length - 1)) && separatesWords(s, i)) {
+      if (last >= 0 && !pendingSpace && !isUnicodeSpace(last) && separatesWords(s, i)) {
         pendingSpace = true;
       }
-      i = last + 1;
+      i = markupEnd + 1;
       continue;
     }
     if (isUnicodeSpace(c) && preDepth === 0) {
       if (run >= 0) {
         out += s.slice(run, i);
+        last = s.charCodeAt(i - 1);
         run = -1;
       }
-      if (out.length > 0) pendingSpace = true;
+      if (last >= 0) pendingSpace = true;
       i++;
       continue;
     }
     if (run < 0) {
-      if (out.length === 0 && isUnicodeSpace(c)) {
+      if (last < 0 && isUnicodeSpace(c)) {
         // inside <pre>: not at the start
         i++;
         continue;
       }
       // not after whitespace kept as written inside <pre>
       if (pendingSpace) {
-        if (!isUnicodeSpace(out.charCodeAt(out.length - 1))) out += ' ';
+        if (!isUnicodeSpace(last)) {
+          out += ' ';
+          last = 32;
+        }
         pendingSpace = false;
       }
       run = i;

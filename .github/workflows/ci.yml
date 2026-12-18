@@ -18,8 +18,18 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run typecheck
+      # the test pages of Mozilla Readability, for article() (not in the repository: Apache License 2.0); pinned to a
+      # commit whose 130 pages are those of testdata/features/expected-articles
+      - name: Mozilla Readability test pages
+        run: |
+          git init -q "$RUNNER_TEMP/readability"
+          cd "$RUNNER_TEMP/readability"
+          git fetch -q --depth 1 https://github.com/mozilla/readability.git ab4027a8b37669745016869a37a504727992b2ba
+          git checkout -q FETCH_HEAD
       # the tests run the TypeScript sources directly (Node type stripping)
       - run: npm test
+        env:
+          FHP_READABILITY_PAGES: ${{ runner.temp }}/readability/test/test-pages
       - run: npm run build
       - uses: actions/upload-artifact@v7
         with:

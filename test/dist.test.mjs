@@ -25,6 +25,14 @@ function check(lib) {
   assert.equal(product.getUrl('image'), 'https://example.com/1.jpg');
   assert.equal(product.getItem('offers').getDecimal('price'), '1990.50');
   assert.ok(product.value instanceof lib.JsonObject);
+  const story = '<html><head><title>Foxes and dogs in the forest</title><meta property="og:site_name" content="News"></head><body>'
+    + '<nav><a href="/">Home</a></nav><article><p>The quick brown fox jumps over the lazy dog, again and again, while the reporters watch.</p>'
+    + '<p>A second paragraph, long enough to count as one, with <a href="/more">a link</a> in it.</p></article></body></html>';
+  const article = lib.readArticle(story, 'https://example.com/news/1');
+  assert.ok(article instanceof lib.ReadableArticle);
+  assert.equal(article.siteName, 'News');
+  assert.ok(article.markdown.includes('[a link](https://example.com/more)'));
+  assert.equal(lib.isProbablyReadable(story, 50, 5), true);
 }
 
 test('ES module', async () => check(await import('z3l-fasthtmlparser')));

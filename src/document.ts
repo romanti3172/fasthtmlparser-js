@@ -16,6 +16,7 @@ import { HtmlForm, TagAttribute, attributes, formOwner } from './forms.ts';
 import { documentMarkdown, nodeMarkdown, type MarkdownOptions } from './markdown.ts';
 import { documentSanitize, nodeSanitize, type SanitizeOptions, type SanitizeOptionsInit } from './sanitize.ts';
 import { documentJsonLd, StructuredData } from './jsonld.ts';
+import { documentArticle, documentIsProbablyReadable, type ReadableArticle } from './readability.ts';
 
 /** A tag name for the shortcuts: a `Tag` value or any name. */
 export type TagName = Tag | string;
@@ -145,6 +146,29 @@ export class HtmlDocument {
    */
   jsonLd(): StructuredData {
     return documentJsonLd(this);
+  }
+
+  /**
+   * The main content of the page, by the method of Mozilla's Readability (the reader view of Firefox): the article
+   * without the menus, sidebars, comments, ads and footers around it, with its title, author, date, excerpt, site
+   * and image. Null for a page in which no text was found. The page is not changed: the parts that are not the
+   * article are marked in the tag list, and the article is written as clean HTML by the sanitizer. Parse the page
+   * with its URL to get absolute links and images. See `ReadableArticle` and the README.
+   */
+  article(): ReadableArticle | null {
+    return documentArticle(this, reparse);
+  }
+
+  /**
+   * A quick test of whether the page has an article to take: enough paragraphs of text that are shown and are not in
+   * parts that look like sidebars or comments (Readability's isProbablyReaderable). Much faster than `article()`: use
+   * it to pass over lists, search results and other pages without an article.
+   * @param minContentLength a paragraph counts when it has at least this many chars of text (default 140)
+   * @param minScore the page is readable when the paragraphs give more than this (default 20); each one gives the
+   *   square root of its length less minContentLength
+   */
+  isProbablyReadable(minContentLength = 140, minScore = 20): boolean {
+    return documentIsProbablyReadable(this, minContentLength, minScore);
   }
 
   /** All forms of the document, in document order. */
@@ -1151,4 +1175,21 @@ export function sanitizeHtml(html: string, options?: SanitizeOptions | SanitizeO
  */
 export function readJsonLd(html: string, url?: string): StructuredData {
   return html === '' ? StructuredData.empty : new HtmlDocument(html, url ?? '').jsonLd();
+}
+
+const reparse = (html: string, url: string): HtmlDocument => new HtmlDocument(html, url);
+
+/**
+ * The article of an HTML page, as `parse(html, url).article()`: null for empty input and for a page in which no text
+ * was found. With the page URL the links and images of the article are absolute.
+ */
+export function readArticle(html: string, url?: string): ReadableArticle | null {
+  return html === '' ? null : new HtmlDocument(html, url ?? '').article();
+}
+
+/**
+ * Whether an HTML page probably has an article, as `parse(html).isProbablyReadable(...)`; false for empty input.
+ */
+export function isProbablyReadable(html: string, minContentLength = 140, minScore = 20): boolean {
+  return html !== '' && new HtmlDocument(html).isProbablyReadable(minContentLength, minScore);
 }
