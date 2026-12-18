@@ -898,6 +898,7 @@ export function resolveUriString(base: Url, url: string): string {
     if (rest.startsWith('////')) {
       // "file:////server/share": a UNC path, with a host System.Uri takes, or the address stays as it is
       rest = rest.replace(/^\/+/, '');
+      if (/^[A-Za-z][:|]\//.test(rest)) return fileUrl(base, 'file:///' + rest[0] + ':' + rest.slice(2)) ?? url; // a drive
       const slash = rest.indexOf('/');
       const host = slash < 0 ? rest : rest.slice(0, slash);
       if (host.indexOf(':') >= 0 || /[?#]/.test(host) || systemUriAuthority('//' + host, host) === null) return url;

@@ -392,7 +392,7 @@ test('addresses are resolved as System.Uri resolves them', () => {
     ['file://///etc/x', 'file://etc/x'], ['FILE:///C:/a b', 'file:///C:/a b'], ['file:///etc/../x', 'file:///x'], ['c:\\x', 'file:///c:/x'], ['file:/x', 'file:/x'],
     ['c:', 'https://shop.example.com/p/c:'], ['https:?q', 'https://shop.example.com/p/?q'],
     ['FILE://C:/a b', 'file:///C:/a b'], ['file://c:x', 'file://c:x'], ['file://1/x', 'file://0.0.0.1/x'], ['file://', 'file:///'],
-    ['file:////e,t/x', 'file:////e,t/x'], ['FILE:///C:}/a', 'FILE:///C:}/a'], ['FILE:///C|/x', 'file:///C:/x'], ['c|/x', 'file:///c:/x'],
+    ['file:////e,t/x', 'file:////e,t/x'], ['FILE:///C:}/a', 'FILE:///C:}/a'], ['FILE:///C|/x', 'file:///C:/x'], ['c|/x', 'file:///c:/x'], ['FILE://///C:/a b', 'file:///C:/a b'],
     ['//[:1]/x', '//[:1]/x'], ['//[2001:DB8:0:0:8:800:200C:417A]/x', 'https://[2001:db8::8:800:200c:417a]/x'], ['//[::ffff:102:304]/x', 'https://[::ffff:1.2.3.4]/x'], ['//[::1]8080/x', 'https://[::1]/8080/x'], ['/\\/p', 'https://shop.example.com///p'],
   ];
   const item = read(page(JSON.stringify(Object.fromEntries([['@type', 'T'], ...cases.map(([u], i) => ['u' + i, u])]))), 'https://shop.example.com/p/1').items[0];
