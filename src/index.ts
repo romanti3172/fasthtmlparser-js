@@ -30,6 +30,7 @@ export {
   htmlToTextLineBreaks,
   htmlToMarkdown,
   sanitizeHtml,
+  readJsonLd,
   type TagName,
 } from './document.ts';
 export { CssQuery, CssSelectorError } from './css.ts';
@@ -46,6 +47,8 @@ export {
   defaultSanitizeCssProperties,
   defaultSanitizeRemovedWithContent,
 } from './sanitize.ts';
+export { StructuredData, StructuredItem, StructuredDataError, StructuredDataSource } from './jsonld.ts';
+export { JsonObject, JsonNumber, writeJson, toPlain, type JsonValue } from './json.ts';
 export { HtmlForm, TagAttribute } from './forms.ts';
 export { Tag, tagNames } from './names.ts';
 export { Attr } from './attributes.ts';

@@ -15,6 +15,7 @@ import { cachedXPath } from './xpath.ts';
 import { HtmlForm, TagAttribute, attributes, formOwner } from './forms.ts';
 import { documentMarkdown, nodeMarkdown, type MarkdownOptions } from './markdown.ts';
 import { documentSanitize, nodeSanitize, type SanitizeOptions, type SanitizeOptionsInit } from './sanitize.ts';
+import { documentJsonLd, StructuredData } from './jsonld.ts';
 
 /** A tag name for the shortcuts: a `Tag` value or any name. */
 export type TagName = Tag | string;
@@ -134,6 +135,16 @@ export class HtmlDocument {
    */
   sanitize(options?: SanitizeOptions | SanitizeOptionsInit): string {
     return documentSanitize(this, options, (html, url) => new HtmlDocument(html, url));
+  }
+
+  /**
+   * The structured data of the page: the `<script type="application/ld+json">` blocks (schema.org products, offers,
+   * breadcrumbs, articles, organizations) read into items. Arrays and `"@graph"` are opened; blocks with the usual
+   * mistakes of sites are read after they are put right, and those that still fail are in `errors`. Addresses from
+   * `getUrl` are absolute when the document has a page URL. See `StructuredData` and the README.
+   */
+  jsonLd(): StructuredData {
+    return documentJsonLd(this);
   }
 
   /** All forms of the document, in document order. */
@@ -1132,4 +1143,12 @@ export function htmlToMarkdown(html: string, options?: MarkdownOptions): string 
  */
 export function sanitizeHtml(html: string, options?: SanitizeOptions | SanitizeOptionsInit): string {
   return html === '' ? '' : new HtmlDocument(html).sanitize(options);
+}
+
+/**
+ * The JSON-LD of an HTML page, as `parse(html, url).jsonLd()`; no items for empty input. With the page URL,
+ * `getUrl` makes relative addresses absolute.
+ */
+export function readJsonLd(html: string, url?: string): StructuredData {
+  return html === '' ? StructuredData.empty : new HtmlDocument(html, url ?? '').jsonLd();
 }
