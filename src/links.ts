@@ -18,6 +18,7 @@ export interface Url {
   rawQuery: string;
   fragment: string; // decoded
   rawFragment: string;
+  forceFragment: boolean; // a '#' with nothing after it: System.Uri keeps it ("page#"), net/url does not
 }
 
 const utf8Encoder = new TextEncoder();
@@ -207,7 +208,7 @@ function validEncoded(s: string, mode: Mode): boolean {
 // ----- parsing -----
 
 function newUrl(): Url {
-  return { scheme: '', opaque: '', user: null, host: '', path: '', rawPath: '', forceQuery: false, rawQuery: '', fragment: '', rawFragment: '' };
+  return { scheme: '', opaque: '', user: null, host: '', path: '', rawPath: '', forceQuery: false, rawQuery: '', fragment: '', rawFragment: '', forceFragment: false };
 }
 
 function getScheme(raw: string): [string, string] {
@@ -323,6 +324,7 @@ function parseUrl(rawUrl: string): Url {
     const frag = rawUrl.slice(hash + 1);
     u.fragment = unescape(frag, Mode.Fragment);
     u.rawFragment = escape(u.fragment, Mode.Fragment) === frag ? '' : frag;
+    u.forceFragment = frag === '';
   }
   return u;
 }
@@ -430,9 +432,10 @@ function resolveReference(base: Url, ref: Url): Url {
   }
   if (ref.path === '' && !ref.forceQuery && ref.rawQuery === '') {
     url.rawQuery = base.rawQuery;
-    if (ref.fragment === '') {
+    if (ref.fragment === '' && !ref.forceFragment) {
       url.fragment = base.fragment;
       url.rawFragment = base.rawFragment;
+      url.forceFragment = base.forceFragment;
     }
   }
   if (ref.path === '' && base.opaque !== '') {
@@ -520,7 +523,7 @@ function displayString(u: Url): string {
     b += unescapeForDisplay(path);
   }
   if (u.rawQuery !== '' || u.forceQuery) b += '?' + unescapeForDisplay(u.rawQuery);
-  if (u.fragment !== '') b += '#' + unescapeForDisplay(escapedFragment(u));
+  if (u.fragment !== '' || u.forceFragment) b += '#' + unescapeForDisplay(escapedFragment(u));
   return fromBytes(b);
 }
 
@@ -559,7 +562,7 @@ export function correctLink(raw: string, pageUrl: string, base: Url | null): str
 }
 
 /** The link resolved against base and written as System.Uri writes it; null when it cannot be resolved. */
-function resolveRelative(base: Url, link: string): string | null {
+export function resolveRelative(base: Url, link: string): string | null {
   const resolved = tryResolve(base, link);
   if (resolved !== null) return resolved;
 

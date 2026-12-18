@@ -29,12 +29,23 @@ export {
   htmlToText,
   htmlToTextLineBreaks,
   htmlToMarkdown,
+  sanitizeHtml,
   type TagName,
 } from './document.ts';
 export { CssQuery, CssSelectorError } from './css.ts';
 export { XPathQuery, XPathError } from './xpath.ts';
 export { decodeHtml } from './decode.ts';
 export type { MarkdownOptions } from './markdown.ts';
+export {
+  SanitizeOptions,
+  type SanitizeOptionsInit,
+  defaultSanitizeTags,
+  defaultSanitizeAttributes,
+  defaultSanitizeUrlAttributes,
+  defaultSanitizeSchemes,
+  defaultSanitizeCssProperties,
+  defaultSanitizeRemovedWithContent,
+} from './sanitize.ts';
 export { HtmlForm, TagAttribute } from './forms.ts';
 export { Tag, tagNames } from './names.ts';
 export { Attr } from './attributes.ts';

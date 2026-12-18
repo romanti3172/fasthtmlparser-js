@@ -73,7 +73,7 @@ function tagSet(...tags: number[]): Uint8Array {
   return set;
 }
 
-class ImpliedEndRule {
+export class ImpliedEndRule {
   readonly targets = new Uint8Array(tagCount);
   readonly stops = new Uint8Array(tagCount);
   readonly targetKeys: number[] = [];
@@ -98,16 +98,16 @@ const scopeStops = [Tag.Html, Tag.Body, Tag.Table, Tag.Caption, Tag.Td, Tag.Th, 
   Tag.Object, Tag.Applet, Tag.Marquee, Tag.Button];
 
 // <p> is ended by the start of a block element (HTML5 "close a p element").
-const pRule = new ImpliedEndRule([Tag.P], scopeStops);
+export const pRule = new ImpliedEndRule([Tag.P], scopeStops);
 
-const closesP = tagSet(Tag.Address, Tag.Article, Tag.Aside, Tag.Blockquote, Tag.Center, Tag.Details,
+export const closesP = tagSet(Tag.Address, Tag.Article, Tag.Aside, Tag.Blockquote, Tag.Center, Tag.Details,
   Tag.Dialog, Tag.Dir, Tag.Div, Tag.Dl, Tag.Fieldset, Tag.Figcaption, Tag.Figure,
   Tag.Footer, Tag.Form, Tag.H1, Tag.H2, Tag.H3, Tag.H4, Tag.H5, Tag.H6,
   Tag.Header, Tag.Hgroup, Tag.Hr, Tag.Listing, Tag.Main, Tag.Menu, Tag.Nav,
   Tag.Ol, Tag.P, Tag.Pre, Tag.Search, Tag.Section, Tag.Summary, Tag.Table,
   Tag.Ul, Tag.Li, Tag.Dd, Tag.Dt, Tag.Plaintext, Tag.Xmp);
 
-const impliedEndRules: (ImpliedEndRule | undefined)[] = (() => {
+export const impliedEndRules: (ImpliedEndRule | undefined)[] = (() => {
   const rules: (ImpliedEndRule | undefined)[] = new Array(tagCount).fill(undefined);
   rules[Tag.Li] = new ImpliedEndRule([Tag.Li], scopeStops, [Tag.Ul, Tag.Ol, Tag.Menu]);
 
@@ -134,7 +134,7 @@ const isRuleTarget = (() => {
 })();
 
 // HTML5 void elements (incl. obsolete ones the parsing rules also treat as void) and declarations.
-const voidTags = tagSet(Tag.Area, Tag.Base, Tag.Br, Tag.Col, Tag.Embed, Tag.Hr, Tag.Img, Tag.Input,
+export const voidTags = tagSet(Tag.Area, Tag.Base, Tag.Br, Tag.Col, Tag.Embed, Tag.Hr, Tag.Img, Tag.Input,
   Tag.Link, Tag.Meta, Tag.Source, Tag.Track, Tag.Wbr,
   Tag.Basefont, Tag.Bgsound, Tag.Frame, Tag.Keygen, Tag.Param, Tag.Isindex,
   Tag.Doctype, Tag.XmlDeclaration);

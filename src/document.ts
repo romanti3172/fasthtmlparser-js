@@ -14,6 +14,7 @@ import { cachedCss, type CssTree } from './css.ts';
 import { cachedXPath } from './xpath.ts';
 import { HtmlForm, TagAttribute, attributes, formOwner } from './forms.ts';
 import { documentMarkdown, nodeMarkdown, type MarkdownOptions } from './markdown.ts';
+import { documentSanitize, nodeSanitize, type SanitizeOptions, type SanitizeOptionsInit } from './sanitize.ts';
 
 /** A tag name for the shortcuts: a `Tag` value or any name. */
 export type TagName = Tag | string;
@@ -124,6 +125,15 @@ export class HtmlDocument {
    */
   markdown(options?: MarkdownOptions): string {
     return documentMarkdown(this, options);
+  }
+
+  /**
+   * The whole page made safe to put in a page: only the allowed tags, attributes, URL schemes and CSS properties are
+   * kept, written anew (lower-case tags, attributes in double quotes, text escaped, every element closed). Relative
+   * links and images are made absolute when the document has a page URL. See `SanitizeOptions` and the README.
+   */
+  sanitize(options?: SanitizeOptions | SanitizeOptionsInit): string {
+    return documentSanitize(this, options, (html, url) => new HtmlDocument(html, url));
   }
 
   /** All forms of the document, in document order. */
@@ -357,6 +367,14 @@ export class HtmlNode {
    */
   markdown(options?: MarkdownOptions): string {
     return nodeMarkdown(this, options);
+  }
+
+  /**
+   * The tag with its content, sanitized as `HtmlDocument.sanitize()` does. The tag itself is kept only when it is
+   * allowed (a `body` gives its content).
+   */
+  sanitize(options?: SanitizeOptions | SanitizeOptionsInit): string {
+    return nodeSanitize(this, options);
   }
 
   /**
@@ -1106,4 +1124,12 @@ export function htmlToTextLineBreaks(html: string): string {
  */
 export function htmlToMarkdown(html: string, options?: MarkdownOptions): string {
   return html === '' ? '' : new HtmlDocument(html).markdown(options);
+}
+
+/**
+ * Untrusted HTML made safe to put in a page, as `parse(html).sanitize(options)`; "" for empty input.
+ * To make relative links absolute, parse the page with its URL: `parse(html, url).sanitize()`.
+ */
+export function sanitizeHtml(html: string, options?: SanitizeOptions | SanitizeOptionsInit): string {
+  return html === '' ? '' : new HtmlDocument(html).sanitize(options);
 }

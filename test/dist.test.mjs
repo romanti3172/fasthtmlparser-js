@@ -16,6 +16,10 @@ function check(lib) {
   assert.deepEqual(doc.cssFirst('li.a').attributes().map(String), ['class="a"']);
   assert.equal(doc.markdown(), '- one\n- two & three');
   assert.equal(lib.htmlToMarkdown('<p>See <a href="/x">this</a></p>', { links: false }), 'See this');
+  assert.equal(lib.sanitizeHtml('<p onclick="x()">Hi <script>alert(1)</script></p>'), '<p>Hi </p>');
+  const options = new lib.SanitizeOptions({ linkRel: 'nofollow' });
+  options.allowedTags.delete('b');
+  assert.equal(lib.parse('<b><a href=/x>x</a></b>', 'https://example.com/').sanitize(options), '<a href="https://example.com/x" rel="nofollow">x</a>');
 }
 
 test('ES module', async () => check(await import('z3l-fasthtmlparser')));

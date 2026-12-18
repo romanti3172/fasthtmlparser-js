@@ -50,3 +50,25 @@ Length of the Markdown (chars):
 | tables, 15 KB | 2,835 | 3,490 |  | 3,427 | 3,524 |
 | books, 51 KB | 10,478 | 11,316 | 11,276 | 11,276 | 10,585 |
 | books x10, 510 KB | 104,798 | 113,196 | 11,276 | 113,156 | 106,012 |
+
+npm run bench:sanitize (sanitize untrusted HTML, default options of each library)
+
+Node v26.13.1; median time per call and memory allocated per call
+
+| Page | fasthtmlparser | sanitize-html | DOMPurify + jsdom |
+|---|---:|---:|---:|
+| a comment, 1 KB | 21.2 μs, 24 KB | 105 μs (5x), 55 KB | 913 μs (43x), 343 KB |
+| quotes, 11 KB | 239 μs, 136 KB | 733 μs (3x), 392 KB | 4.19 ms (18x), 2.0 MB |
+| laptops, 38 KB | 565 μs, 286 KB | 2.13 ms (4x), 879 KB | 15.02 ms (27x), 5.4 MB |
+| books, 51 KB | 812 μs, 457 KB | 2.16 ms (3x), 1017 KB | 15.34 ms (19x), 5.9 MB |
+| books x10, 510 KB | 9.02 ms, 4.4 MB | 20.94 ms (2x), 9.8 MB | 168.86 ms (19x), 56.4 MB |
+
+Length of the sanitized HTML (chars):
+
+| Page | fasthtmlparser | sanitize-html | DOMPurify + jsdom |
+|---|---:|---:|---:|
+| a comment, 1 KB | 610 | 542 | 660 |
+| quotes, 11 KB | 9,032 | 7,610 | 9,023 |
+| laptops, 38 KB | 19,388 | 13,058 | 30,571 |
+| books, 51 KB | 46,581 | 39,412 | 48,806 |
+| books x10, 510 KB | 465,810 | 394,120 | 490,922 |
