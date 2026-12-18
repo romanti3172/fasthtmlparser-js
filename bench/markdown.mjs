@@ -78,11 +78,23 @@ const mb = (bytes) => (bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB`
 console.log(`Node ${process.version}; median time per call and memory allocated per call\n`);
 console.log(`| Page | ${Object.keys(converters).join(' | ')} |`);
 console.log(`|---|${Object.keys(converters).map(() => '---:').join('|')}|`);
+/** The Markdown, or the error a library stops with on the page. */
+function attempt(convert, page) {
+  try {
+    return convert(page);
+  } catch (e) {
+    return e;
+  }
+}
+
 const sizes = [];
 for (const [name, page] of pages) {
-  const cells = Object.values(converters).map((convert) => `${fmt(measure(() => convert(page)))}, ${mb(allocated(() => convert(page)))}`);
+  const results = Object.values(converters).map((convert) => attempt(convert, page));
+  const cells = Object.values(converters).map((convert, i) => results[i] instanceof Error
+    ? `fails (${results[i].constructor.name})`
+    : `${fmt(measure(() => convert(page)))}, ${mb(allocated(() => convert(page)))}`);
   console.log(`| ${name} | ${cells.join(' | ')} |`);
-  sizes.push(`| ${name} | ${Object.values(converters).map((convert) => convert(page).length.toLocaleString('en-US')).join(' | ')} |`);
+  sizes.push(`| ${name} | ${results.map((r) => (r instanceof Error ? '' : r.length.toLocaleString('en-US'))).join(' | ')} |`);
 }
 
 console.log('\nLength of the Markdown (chars):\n');

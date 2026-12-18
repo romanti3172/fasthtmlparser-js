@@ -414,6 +414,10 @@ function charsToString(buf: Uint16Array, length: number): string {
   return out;
 }
 
+// The output buffer of the last conversion, reused by the next one (a conversion runs to its end synchronously).
+let spare: Uint16Array | null = null;
+const maxSpare = 1 << 20;
+
 interface TableScan {
   rows: number;
   columns: number;
@@ -518,12 +522,17 @@ class MarkdownConverter {
     this.source = document.source;
     this.links = links;
     this.images = images;
-    this.buf = new Uint16Array(Math.max(256, length >> 1));
+    const size = Math.max(256, length >> 1);
+    this.buf = spare !== null && spare.length >= size ? spare : new Uint16Array(size);
+    spare = null;
     this.padBudget = 4 * length + 4096;
   }
 
   result(): string {
-    return this.len === 0 ? '' : charsToString(this.buf, this.len);
+    const result = this.len === 0 ? '' : charsToString(this.buf, this.len);
+    // kept for the next conversion, as .NET rents the buffer from a pool; not a big one
+    if (this.buf.length <= maxSpare && (spare === null || spare.length < this.buf.length)) spare = this.buf;
+    return result;
   }
 
   // ----- the open elements -----
@@ -1716,6 +1725,29 @@ class MarkdownConverter {
     this.ensure(n * 2 + 16); // at most one backslash per char
 
     for (let i = 0; i < n; i++) {
+      if (!this.pendingSpace && !this.blockStart
+        && (this.brk | this.markerPending | this.headingPending | this.wrapsToOpen | this.closeRisk) === 0) {
+        // Nothing is put off: a run of plain chars (no whitespace, nothing to escape) is copied as it is.
+        const buf = this.buf;
+        const bracket = this.bracket;
+        let len = this.len;
+        for (; i < n; i++) {
+          const d = text.charCodeAt(i);
+          if (d <= 32) break;
+          if (d < 128) {
+            if (special[d] === 1 || (bracket === len - 1 && (d === 40 || d === 91 || d === 58))) break;
+          } else if (isUnicodeSpace(d)) {
+            break;
+          }
+          buf[len++] = d;
+        }
+        if (len !== this.len) {
+          this.len = len;
+          this.lineEmpty = false;
+        }
+        if (i === n) break;
+      }
+
       const c = text.charCodeAt(i);
       if (c <= 32 || (c >= 0x80 && isUnicodeSpace(c))) {
         this.pendingSpace = true;
