@@ -11,7 +11,8 @@ building a DOM: a page becomes a flat list of tags that hold only positions in t
 entities are read when you ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms and HTML to Markdown. The parser is also
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown and
+an HTML sanitizer. The parser is also
 available in [other languages](#other-languages).
 
 ```
@@ -184,6 +185,66 @@ plugin, on its own DOM (domino) and on a page parsed by linkedom or jsdom, as it
 ¹ The tables plugin reads `table.rows`, which linkedom does not have. ² linkedom keeps only the first of the ten
 `<html>` elements of the page, a tenth of the text. The full output is in `bench-results.txt`.
 
+## Sanitizing HTML
+
+`sanitize()` makes untrusted HTML (comments, posts, e-mails, scraped pages) safe to put in a page. The output is the
+same as `Sanitize()` of the .NET version, char for char. No DOM is needed: it works the same in Node and in browsers.
+
+```ts
+import { parse, sanitizeHtml, SanitizeOptions } from 'z3l-fasthtmlparser';
+
+sanitizeHtml('<p onclick="steal()">Hi <script>alert(1)</script></p>');   // "<p>Hi </p>"
+
+const options = new SanitizeOptions({ linkRel: 'nofollow noopener' });  // every link gets this rel
+options.allowedAttributes.delete('style');
+options.allowedTags.add('iframe');                                      // video embeds
+const doc = parse(html, 'https://example.com/post/1');
+doc.sanitize(options);                     // relative links made absolute
+doc.cssFirst('article')?.sanitize();       // one part of the page: the tag itself is kept when it is allowed
+doc.sanitize({ absoluteUrls: false, allowDataImages: true });   // a plain object works too
+```
+
+`SanitizeOptions` (every set starts with the defaults, `defaultSanitizeTags` and the like, and can be changed in place;
+names are compared ignoring case):
+
+| Option | Default |
+|---|---|
+| `allowedTags` | the tags of text, lists, tables, links, images and the page sections (`p`, `b`, `a`, `img`, `table`, `article`, ...); no forms, frames or media |
+| `allowedAttributes` | `href`, `src`, `alt`, `title`, `class`, `id`, `style`, the table and list attributes, the old presentation attributes (`align`, `width`, `color`, ...) |
+| `urlAttributes` | `href`, `src`, `srcset` (checked URL by URL), `cite`, `action`, `poster`, ...: a value whose scheme is not allowed is left out with its attribute |
+| `allowedSchemes` | `http`, `https`, `mailto`, `tel`; a relative URL has none and is kept |
+| `allowedCssProperties` | colors, fonts, text alignment, margins, padding, borders, sizes |
+| `removedWithContent` | `script`, `style`, form controls, frames, `object`, media, `title`, `svg`, `math`, ... (left out with their content; out of the set, their text stays) |
+| `allowDataAttributes` | `false`: `data-*` attributes are left out |
+| `allowDataImages` | `false`: `data:image/...` in `src` of `img` (png, gif, jpeg, webp, avif, bmp, ico; never svg) is left out |
+| `absoluteUrls` | `true`: relative URLs are made absolute when the document has a page URL |
+| `linkRel` | `null`: when set, every kept link (`a` with `href`) gets this `rel` in place of its own |
+
+- Only the allowed tags, attributes, URL schemes and CSS properties with plain values are kept. A tag that is not
+  allowed is left out and its text stays; `script`, `style`, form controls, frames and media go with their content.
+- Never kept, whatever the options say: event handlers (`on*`), `srcdoc`, `script`, `style`, `template`, `noscript`,
+  `svg`, `math` and the other tags whose content a browser does not read as HTML. Hidden schemes (`JaVaScRiPt:`,
+  `jav&#x09;ascript:`, entities, control chars) are found; CSS with `url(`, `expression` or escapes is dropped.
+- The result is written anew: lower-case tags, attributes in double quotes, every text and value escaped, every
+  element closed and the end tags a browser would imply written where it would imply them. On random broken markup
+  parse5 (a parser that follows the HTML standard, as browsers do) finds only allowed elements and attributes in the
+  result, and sanitizing it again changes nothing (`test/sanitize.test.ts`).
+- One pass over the parsed tags, linear time on any markup (100,000 nested or unclosed tags).
+
+Benchmark: `cd bench && npm install && npm run bench:sanitize` (Node 26, AMD Ryzen 7 3800X, Windows). The time is the
+median per call, parsing included; the memory is what one call allocates. Each library runs with its default options
+(sanitize-html 2.19 keeps fewer tags by default, DOMPurify 3.5 more); DOMPurify runs on jsdom, as it is used in Node.
+
+| Page: sanitize | fasthtmlparser | sanitize-html | DOMPurify + jsdom |
+|---|---:|---:|---:|
+| a comment, 1 KB | **21 μs, 24 KB** | 105 μs (5x), 55 KB | 913 μs (43x), 343 KB |
+| quotes, 11 KB | **239 μs, 136 KB** | 733 μs (3x), 392 KB | 4.19 ms (18x), 2.0 MB |
+| laptops, 38 KB | **565 μs, 286 KB** | 2.13 ms (4x), 879 KB | 15.02 ms (27x), 5.4 MB |
+| books, 51 KB | **812 μs, 457 KB** | 2.16 ms (3x), 1017 KB | 15.34 ms (19x), 5.9 MB |
+| books x10, 510 KB | **9.02 ms, 4.4 MB** | 20.94 ms (2x), 9.8 MB | 168.86 ms (19x), 56.4 MB |
+
+The full output is in `bench-results.txt`.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -207,6 +268,10 @@ page cut off, and copies saved with CR LF and with a lone CR.
   without images, the page without a URL (`htmlToMarkdown`), and the first six blocks of each page (`article`, `main`,
   `table`, lists, quotes, `pre`, `dl`, `form`, `p`; 647 of them), with and without links, must be byte-identical.
   `test/markdown.test.ts` has the cases of the .NET Markdown tests and checks the saved Markdown of the fixture pages.
+- The same file, `sanitize()` on the same 613 pages: the whole page with the default options and with the two option
+  sets of the conformance tool (between them every switch of `SanitizeOptions`), the page without a URL
+  (`sanitizeHtml`), and the same 647 blocks must be byte-identical. `test/sanitize.test.ts` has the cases of the .NET
+  sanitizer tests (XSS vectors), the hostile markup of its hardening tests and the random-markup check.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -218,7 +283,7 @@ value is `""` where .NET returns null. Links resolved against the page are writt
 
 The expected output in `testdata/conformance` and `testdata/features` is produced by `tools/conformance`, a small .NET
 program that references the z3l.FastHtmlParser package or a checkout (see its README); it is shared with the other ports.
-`testdata/features` also holds the .NET results of the features not ported yet (Sanitize, JSON-LD, Article).
+`testdata/features` also holds the .NET results of the features not ported yet (JSON-LD, Article).
 
 ## Benchmarks
 
@@ -261,7 +326,8 @@ everything again and publishes to npm with trusted publishing (no stored token) 
 - `src/parse.ts`: the scanner and the HTML5 optional-end-tag rules (port of `ParsingCore.cs`)
 - `src/attr.ts`, `decode.ts`, `text.ts`, `textlines.ts`: attributes, character references, visible text, text with line breaks
 - `src/document.ts`: `HtmlDocument`, `HtmlNode`, `Query`, search, navigation and the generated shortcuts; `links.ts`: href / src
-- `src/forms.ts`: `attributes()` and forms; `src/markdown.ts`: HTML to Markdown (port of `Core/Markdown`)
+- `src/forms.ts`: `attributes()` and forms; `src/markdown.ts`: HTML to Markdown (port of `Core/Markdown`);
+  `src/sanitize.ts`: the sanitizer (port of `Core/Sanitizer` and `SanitizeOptions`)
 - `src/css.ts`: CSS selectors; `src/xpath.ts`: XPath 1.0
 - `src/names.ts`, `attributes.ts`, `entities.ts`: generated by `tools/gen.mjs` from the C# sources
 - `bench/`: benchmarks in their own package, so the library has no dependencies
