@@ -32,6 +32,17 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   data with three option sets (`test/features.test.ts`); the .NET XSS cases, linear time on hostile markup and a
   random-markup check against parse5 (a test-only dependency) in `test/sanitize.test.ts`. No DOM, no dependency.
   Benchmark against sanitize-html and DOMPurify: `npm run bench:sanitize` in `bench/`.
+- Structured data: `HtmlDocument.jsonLd()` and `readJsonLd(html, url?)` read the `<script type="application/ld+json">`
+  blocks into `StructuredData` (`items`, `errors`, `find`, `findAll`, `findById`) of `StructuredItem`s (`types`
+  without the schema.org prefix, `id`, `position`, `source`, `value`, `is`, `has`, `getString(s)`, `getDecimal`,
+  `getNumber`, `getUrl(s)`, `getItem(s)` following `{"@id"}` references). Arrays and `"@graph"` are opened; broken
+  blocks are read again with the usual mistakes put right (raw line breaks and bad escapes in strings, comments,
+  trailing commas, CDATA, several objects in one block, a block escaped as HTML). Values are `JsonObject` /
+  `JsonNumber` from a JSON reader of its own that accepts what .NET's `System.Text.Json` accepts and keeps the text of
+  numbers, the order of properties and repeated properties (`toObject()` gives plain data). A port of `JsonLd()` of
+  the .NET version with the same results on the 613 pages of the conformance data (`test/jsonld-conformance.test.ts`),
+  checked further against the .NET library on 100,000 random pages; the .NET tests in `test/jsonld.test.ts`.
+  Benchmark against cheerio / htmlparser2 / a regular expression with `JSON.parse`: `npm run bench:jsonld` in `bench/`.
 - Conformance with the .NET version for these features (`test/features.test.ts`) on 613 pages. The conformance tool in
   `tools/conformance` is the new canonical copy from z3l.FastHtmlParser, and `testdata/features` holds the .NET data
   of all features (JSON-LD and Article too, for the next stages); it is not in the npm package.
@@ -42,5 +53,16 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   written in a path stay as they are when the path is escaped again (`/a b/c(d)` gave `c%28d%29`), and a link with
   control chars or with a `:` in its first segment and no valid scheme before it (`jav&#9;ascript:x`, `java script:x`,
   `x y:z`) is resolved as a relative link instead of being returned as written.
+- Links are resolved as `System.Uri` does in a few more cases (in `href()`, `src()`, `markdown()`, `sanitize()` and
+  `getUrl()`), found by the JSON-LD conformance data and a differential test against the .NET library: a `%` that
+  starts no escape is written `%25` (`15%, 250 г` was left unresolved); a backslash in the path of an http(s) page is
+  a slash (`A\B`, `\x`, `\/host/x`); a host after `//` is read as `System.Uri` reads it (IPv4 in the short, octal
+  and hex forms written dotted, `//1` → `0.0.0.1`; IPv6 kept in brackets, also in the page URL, which lost them; a
+  link with an invalid host, empty label or port over 65535 is not resolved, `//#x`, `//a,b/x`); the scheme of the
+  page with no `//` after it is relative (`https:/p`, `https:?q`), any other link with a scheme stays as written, also
+  one that is no valid URL (`https://a b/` was resolved as a path); a Windows path is a relative path in `href()`
+  (`c:/x`) and a file URL in `getUrl()`, as are `\\server\share` and `file:` URLs, written as `System.Uri` writes
+  them (`file:///C:/x`); a path that starts with `/\` keeps its slashes; U+FFFD stays escaped (`%EF%BF%BD`); `'`, `[`,
+  `]` and control chars of a fragment are kept as they are.
 - A relative link with an empty fragment keeps its `#`, as `System.Uri` writes it: `href="#"` on
   `https://example.com/a?b=1#c` gives `https://example.com/a?b=1#` (it gave the page URL with its own fragment).

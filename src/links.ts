@@ -806,14 +806,14 @@ export function afterScheme(rawHref: string, scheme: string): string {
  */
 export function resolveUriString(base: Url, url: string): string {
   // a file URL or a Windows path ("C:\\x"): System.Uri writes it as a file URL of its own ("file:///C:/x")
-  if (/^[A-Za-z]:[\\/]/.test(url)) return fileUrl(base, 'file:///' + url.replace(/\\/g, '/')) ?? url;
+  if (/^[A-Za-z][:|][\\/]/.test(url)) return fileUrl(base, 'file:///' + url[0] + ':' + url.slice(2).replace(/\\/g, '/')) ?? url;
   const unc = uncFileUrl(base, url);
   if (unc !== undefined) return unc ?? url;
   if (/^file:[\\/]{2}/i.test(url)) {
     let rest = url.slice(5).replace(/\\/g, '/');
     if (rest === '//') return 'file:///';
-    if (/^\/\/[A-Za-z]:$/.test(rest)) return url;
-    if (/^\/\/[A-Za-z]:\//.test(rest)) rest = '/' + rest; // "file://C:/x": a drive, not a host
+    if (/^\/\/[A-Za-z][:|]$/.test(rest)) return url;
+    if (/^\/\/[A-Za-z][:|]\//.test(rest)) rest = '/' + rest; // "file://C:/x": a drive, not a host
     else if (!rest.startsWith('///')) {
       const checked = systemUriAuthority(rest, rest.slice(2)); // "file://c:x" stays as it is, "file://1/x" is 0.0.0.1
       if (checked === null) return url;
@@ -826,6 +826,12 @@ export function resolveUriString(base: Url, url: string): string {
       const host = slash < 0 ? rest : rest.slice(0, slash);
       if (host.indexOf(':') >= 0 || /[?#]/.test(host) || systemUriAuthority('//' + host, host) === null) return url;
       rest = '//' + rest;
+    }
+    // a drive: "C:/" or "C|/" (written "C:/"); "C:" with anything else after it is no URL for System.Uri
+    const drive = /^\/\/\/[A-Za-z][:|]/.exec(rest);
+    if (drive !== null) {
+      if (rest[5] !== '/') return url;
+      rest = rest.slice(0, 4) + ':' + rest.slice(5);
     }
     return fileUrl(base, 'file:' + rest) ?? url;
   }

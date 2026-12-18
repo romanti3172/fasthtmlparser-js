@@ -11,8 +11,8 @@ building a DOM: a page becomes a flat list of tags that hold only positions in t
 entities are read when you ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown and
-an HTML sanitizer. The parser is also
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown, an
+HTML sanitizer and structured data (JSON-LD). The parser is also
 available in [other languages](#other-languages).
 
 ```
@@ -245,6 +245,62 @@ median per call, parsing included; the memory is what one call allocates. Each l
 
 The full output is in `bench-results.txt`.
 
+## Structured data (JSON-LD)
+
+`jsonLd()` reads the `<script type="application/ld+json">` blocks of a page: the products, offers, breadcrumbs,
+articles and organizations it describes for search engines. The results are the same as `JsonLd()` of the .NET
+version.
+
+```ts
+import { parse, readJsonLd } from 'z3l-fasthtmlparser';
+
+const data = parse(html, 'https://shop.example.com/p/1').jsonLd();   // or readJsonLd(html, url)
+
+const product = data.find('Product');        // at the top, in "@graph" or inside another item
+if (product) {
+  const offer = product.getItem('offers');
+  console.log(product.getString('name'), offer?.getDecimal('price'), offer?.getString('priceCurrency'));
+  console.log(product.getUrl('image'));      // absolute with the page URL, from a string or an ImageObject
+}
+for (const crumb of data.find('BreadcrumbList')?.getItems('itemListElement') ?? []) {
+  console.log(crumb.getString('name') ?? crumb.getItem('item')?.getString('name'));
+}
+```
+
+- `StructuredData`: `items` are the items at the top of the blocks (arrays and `"@graph"` opened, an object with only
+  `"@context"` is none), `errors` the blocks that could not be read (`position`, `message`); `find(type)` /
+  `findAll(type)` find a type at any depth, compared without the schema.org prefix and the case (`"product"` finds
+  `"https://schema.org/Product"`, not `"ProductGroup"`); `findById(id)` finds an item by its `"@id"`.
+- `StructuredItem`: `types` (without the schema.org prefix), `id`, `position` (of the `<script` tag), `source`
+  (`StructuredDataSource.JsonLd`), `value`, `is(type)`, `has(property)` and the getters, which take the different ways
+  sites write one thing:
+  - `getString` / `getStrings`: a string trimmed with `&amp;` and the like decoded, a number as written, true or false,
+    the first value of an array, the `"@value"` of a value object;
+  - `getDecimal`: the exact number as a string, as .NET's `decimal` writes it (`1990`, `"1990"`, `"1 990,50"` and
+    `"1,990.50"` all work; `"1.50"` keeps its zero); `getNumber` gives it as a JavaScript number;
+  - `getUrl` / `getUrls`: a string, or the `url`, `contentUrl` or `@id` of an item (an `ImageObject`), absolute against
+    the page URL;
+  - `getItem` / `getItems`: the items of an object or an array; a reference (`{"@id":"#org"}`) gives the item with
+    that id on the page.
+- `value` is a `JsonObject`, read by a JSON reader that keeps what `JSON.parse` loses: the text of numbers
+  (`JsonNumber`: `text` is exact, `valueOf()` the JavaScript number), the order of the properties (also of names like
+  `"1"`) and a property written twice (`names`, `values`; `get(name)` gives the last one, as .NET does).
+  `value.toObject()` gives plain JavaScript data, `JSON.stringify(value)` works, `value.toString()` writes it back with
+  the numbers as written.
+- A block that is not JSON is read again with the usual mistakes put right: raw line breaks and tabs in strings, `\'`
+  and other bad escapes, trailing commas and semicolons, comments, `<!-- -->` and CDATA, several objects in one block
+  (`{...}{...}`, `{...},{...}`), a block escaped as HTML (`{&quot;@type&quot;:...}`). What still fails is in `errors`;
+  nothing is thrown. The JSON reader accepts and rejects what .NET's `System.Text.Json` does with the same options.
+- The items have the form of JSON-LD whatever the source: microdata and Open Graph will come as calls of their own.
+
+Benchmark: `cd bench && npm install && npm run bench:jsonld <dir>` (Node 26, AMD Ryzen 7 3800X, Windows), on the
+pages the .NET benchmarks use (third-party pages, saved locally, not in the repository; without them the books page
+with a product block stands in). The others find the blocks and read them with `JSON.parse`, with no repairs and no
+items: they do less than `jsonLd()`. The time is the median per call, parsing included; the memory is what one call
+allocates.
+
+BENCH_TABLE
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -272,6 +328,11 @@ page cut off, and copies saved with CR LF and with a lone CR.
   sets of the conformance tool (between them every switch of `SanitizeOptions`), the page without a URL
   (`sanitizeHtml`), and the same 647 blocks must be byte-identical. `test/sanitize.test.ts` has the cases of the .NET
   sanitizer tests (XSS vectors), the hostile markup of its hardening tests and the random-markup check.
+- `test/jsonld-conformance.test.ts`, `jsonLd()` on the same 613 pages: the types, id, position and value of every item
+  (the value compared as JSON with the numbers as written), every getter of every property, the positions of the
+  blocks that could not be read, `findAll` of every type and `findById` of every id on the page must be identical.
+  `test/jsonld.test.ts` has the cases of the .NET JSON-LD tests (the blocks of real shops, the repairs, hostile blocks)
+  and the JSON reader checked against `System.Text.Json`.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -283,7 +344,7 @@ value is `""` where .NET returns null. Links resolved against the page are writt
 
 The expected output in `testdata/conformance` and `testdata/features` is produced by `tools/conformance`, a small .NET
 program that references the z3l.FastHtmlParser package or a checkout (see its README); it is shared with the other ports.
-`testdata/features` also holds the .NET results of the features not ported yet (JSON-LD, Article).
+`testdata/features` also holds the .NET results of the feature not ported yet (Article).
 
 ## Benchmarks
 
