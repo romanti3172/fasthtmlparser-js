@@ -532,7 +532,7 @@ function displayString(u: Url): string {
       if (u.user !== null) b += u.user + '@';
       const [host, port] = splitHostPort(u.host);
       const lower = toBytes(fromBytes(host).toLowerCase());
-      b += u.host.startsWith('[') ? '[' + lower + ']' : lower;
+      b += u.host.startsWith('[') ? '[' + (ipv6(lower.replace(/%.*$/, '')) ?? lower) + ']' : lower;
       if (port !== '' && port !== defaultPorts[u.scheme.toLowerCase()]) b += ':' + port;
     }
     let path = escapedPath(u);
@@ -709,8 +709,9 @@ function systemUriAuthority(link: string, written: string): string | null {
     host = hostPort.slice(1, close);
     const zone = host.indexOf('%');
     if (zone >= 0) host = host.slice(0, zone);
-    if (!/^[0-9A-Fa-f:.]+$/.test(host) || host.indexOf(':') < 0) return null;
-    host = '[' + host + ']';
+    const canonical = ipv6(host);
+    if (canonical === null) return null;
+    host = '[' + canonical + ']';
     const rest = hostPort.slice(close + 1);
     if (rest !== '' && !rest.startsWith(':')) {
       // "//[::1]x/y": what follows the address is the path
@@ -731,6 +732,81 @@ function systemUriAuthority(link: string, written: string): string | null {
   if (!/^[0-9]*$/.test(port) || (port !== '' && Number(port) > 65535)) return null;
   hostPort = port === '' ? host : host + ':' + port;
   return link.slice(0, hostStart) + hostPort + link.slice(end);
+}
+
+/**
+ * The IPv6 address written as System.Uri writes it (lower case, no leading zeros, the longest run of zero groups as
+ * "::", an embedded IPv4 address dotted where it is one); null when it is none.
+ */
+function ipv6(address: string): string | null {
+  const halves = address.split('::');
+  if (halves.length > 2) return null;
+  const groups = (half: string): number[] | null => {
+    if (half === '') return [];
+    const out: number[] = [];
+    const parts = half.split(':');
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (i === parts.length - 1 && part.indexOf('.') >= 0) {
+        const v4 = part.split('.');
+        if (v4.length !== 4 || v4.some((d) => !/^[0-9]{1,3}$/.test(d) || Number(d) > 255)) return null;
+        out.push(Number(v4[0]) * 256 + Number(v4[1]), Number(v4[2]) * 256 + Number(v4[3]));
+      } else if (/^[0-9A-Fa-f]{1,4}$/.test(part)) {
+        out.push(parseInt(part, 16));
+      } else {
+        return null;
+      }
+    }
+    return out;
+  };
+  const head = groups(halves[0]);
+  const tail = halves.length === 2 ? groups(halves[1]) : [];
+  if (head === null || tail === null) return null;
+  let numbers: number[];
+  if (halves.length === 2) {
+    if (head.length + tail.length > 7) return null;
+    numbers = [...head, ...new Array<number>(8 - head.length - tail.length).fill(0), ...tail];
+  } else {
+    if (head.length !== 8) return null;
+    numbers = head;
+  }
+
+  const n = numbers;
+  const embedded = (n[0] === 0 && n[1] === 0 && n[2] === 0 && n[3] === 0 && n[6] !== 0
+      && ((n[4] === 0 && (n[5] === 0 || n[5] === 0xffff)) || (n[4] === 0xffff && n[5] === 0)))
+    || (n[4] === 0 && n[5] === 0x5efe);
+  const count = embedded ? 6 : 8;
+  // the longest run of two zero groups or more, the first of the longest
+  let bestStart = -1;
+  let bestLength = 1;
+  for (let i = 0; i < count; ) {
+    if (n[i] !== 0) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < count && n[j] === 0) j++;
+    if (j - i > bestLength) {
+      bestStart = i;
+      bestLength = j - i;
+    }
+    i = j;
+  }
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    if (i === bestStart) {
+      out += '::';
+      i += bestLength - 1;
+      continue;
+    }
+    if (out !== '' && !out.endsWith(':')) out += ':';
+    out += n[i].toString(16);
+  }
+  if (embedded) {
+    if (out !== '' && !out.endsWith(':')) out += ':';
+    out += `${n[6] >> 8}.${n[6] & 255}.${n[7] >> 8}.${n[7] & 255}`;
+  }
+  return out;
 }
 
 /** The host as a dotted IPv4 address when it is one in the forms inet_aton reads ("1", "1.2.3", "0x7f.1", "010.1"). */
