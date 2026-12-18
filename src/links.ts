@@ -561,7 +561,7 @@ export function absoluteUrl(s: string): Url | null {
  * The index of the ':' after the scheme the address starts with, when the scheme has two chars or more ("x1:",
  * "https:"): a letter, then letters, digits, '+', '-', '.'. 0 when there is none.
  */
-export function schemeEnd(url: string): number {
+function schemeEnd(url: string): number {
   const first = url.charCodeAt(0) | 0x20;
   if (!(first >= 97 && first <= 122)) return 0;
   for (let i = 1; i < url.length; i++) {
@@ -577,7 +577,7 @@ export function schemeEnd(url: string): number {
  * The link without its scheme when it is the scheme of the page with no "//" after it ("https:/p", "https:x"), which
  * System.Uri reads as a relative link (as RFC 3986 allows for old parsers); null for any other link.
  */
-export function withoutPageScheme(base: Url, link: string): string | null {
+function withoutPageScheme(base: Url, link: string): string | null {
   const colon = schemeEnd(link);
   if (colon === 0 || !equalFold(link.slice(0, colon), base.scheme)) return null;
   const rest = link.slice(colon + 1);
@@ -588,7 +588,7 @@ export function withoutPageScheme(base: Url, link: string): string | null {
 }
 
 /** A link with its own scheme ("https://…", "mailto:…", "file:…"). "/path" and "//host/path" are relative. */
-export function isAbsoluteLink(link: string): boolean {
+function isAbsoluteLink(link: string): boolean {
   try {
     return parseUrl(toBytes(trimSpace(link))).scheme !== '';
   } catch (e) {
@@ -673,7 +673,7 @@ const hideBase = 0xe000;
  * a file URL of its own ("file://server/share/a.png"; no port, '?' and '#' are chars of the path). Null when the
  * server is not a valid host (the link stays as written), undefined when the link is no UNC path.
  */
-export function uncFileUrl(base: Url, link: string): string | null | undefined {
+function uncFileUrl(base: Url, link: string): string | null | undefined {
   if (!link.startsWith('\\\\')) return undefined;
   const rest = link.slice(2).replace(/\\/g, '/').replace(/^\/+/, '');
   const slash = rest.indexOf('/');
@@ -692,7 +692,7 @@ export function uncFileUrl(base: Url, link: string): string | null | undefined {
  * in brackets (its zone left out), and a port up to 65535. `written` is the authority and the rest as written, to
  * find a backslash in the authority, which System.Uri does not take.
  */
-export function systemUriAuthority(link: string, written: string): string | null {
+function systemUriAuthority(link: string, written: string): string | null {
   let end = 0;
   while (end < written.length && '/?#'.indexOf(written[end]) < 0) end++;
   if (written.slice(0, end).indexOf('\\') >= 0) return null;
@@ -797,4 +797,41 @@ export function afterScheme(rawHref: string, scheme: string): string {
   if (href.length < scheme.length || !equalFold(href.slice(0, scheme.length), scheme)) return '';
   const i = href.indexOf(':');
   return i >= 0 ? href.slice(i + 1) : '';
+}
+
+/**
+ * The address made absolute as the .NET JSON-LD getters (and the Readability metadata) do it:
+ * `Uri.TryCreate(url, UriKind.Absolute)` (not a file one) keeps it as it is, otherwise `new Uri(base, url)`, written
+ * by ToString(); the address as written when that fails.
+ */
+export function resolveUriString(base: Url, url: string): string {
+  // a file URL or a Windows path ("C:\\x"): System.Uri writes it as a file URL of its own ("file:///C:/x")
+  if (/^[A-Za-z]:[\\/]/.test(url)) return fileUrl(base, 'file:///' + url.replace(/\\/g, '/')) ?? url;
+  const unc = uncFileUrl(base, url);
+  if (unc !== undefined) return unc ?? url;
+  if (/^file:[\\/]{2}/i.test(url)) {
+    let rest = url.slice(5).replace(/\\/g, '/');
+    if (rest.startsWith('////')) {
+      // "file:////server/share": a UNC path, with a host System.Uri takes, or the address stays as it is
+      rest = rest.replace(/^\/+/, '');
+      const slash = rest.indexOf('/');
+      const host = slash < 0 ? rest : rest.slice(0, slash);
+      if (host.indexOf(':') >= 0 || /[?#]/.test(host) || systemUriAuthority('//' + host, host) === null) return url;
+      rest = '//' + rest;
+    }
+    return fileUrl(base, 'file:' + rest) ?? url;
+  }
+  // an address with a scheme stays as it is, also one System.Uri cannot read ("https://exa mple.com/"), but for
+  // the scheme of the page without "//" after it ("https:/p")
+  const relative = withoutPageScheme(base, url);
+  if (relative !== null) return resolveRelative(base, relative) ?? url;
+  if (/^[A-Za-z]:$/.test(url)) return resolveRelative(base, './' + url) ?? url; // "c:" alone: a relative path
+  if (schemeEnd(url) > 0 || isAbsoluteLink(url)) return url;
+  return resolveRelative(base, url) ?? url;
+}
+
+/** The file URL written as System.Uri writes it: "file:///etc/x", "file://server/share". */
+function fileUrl(base: Url, url: string): string | null {
+  const resolved = resolveRelative(base, url);
+  return resolved !== null && !resolved.startsWith('file://') ? 'file://' + resolved.slice(5) : resolved;
 }

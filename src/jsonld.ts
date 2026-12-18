@@ -3,7 +3,7 @@
 
 import { isUnicodeSpace, trimSpace } from './chars.ts';
 import { decode } from './decode.ts';
-import { isAbsoluteLink, resolveRelative, schemeEnd, systemUriAuthority, uncFileUrl, withoutPageScheme, type Url } from './links.ts';
+import { resolveUriString, type Url } from './links.ts';
 import { Tag } from './names.ts';
 import { attrRaw } from './attr.ts';
 import { JsonNumber, JsonObject, readJsonValues, toDecimal, type JsonValue } from './json.ts';
@@ -355,37 +355,8 @@ export class StructuredItem {
 
   private resolve(url: string): string {
     const base = this.owner?.base ?? null;
-    if (base === null) return url;
-    // a file URL or a Windows path ("C:\\x"): System.Uri writes it as a file URL of its own ("file:///C:/x")
-    if (/^[A-Za-z]:[\\/]/.test(url)) return fileUrl(base, 'file:///' + url.replace(/\\/g, '/')) ?? url;
-    const unc = uncFileUrl(base, url);
-    if (unc !== undefined) return unc ?? url;
-    if (/^file:[\\/]{2}/i.test(url)) {
-      let rest = url.slice(5).replace(/\\/g, '/');
-      if (rest.startsWith('////')) {
-        // "file:////server/share": a UNC path, with a host System.Uri takes, or the address stays as it is
-        rest = rest.replace(/^\/+/, '');
-        const slash = rest.indexOf('/');
-        const host = slash < 0 ? rest : rest.slice(0, slash);
-        if (host.indexOf(':') >= 0 || /[?#]/.test(host) || systemUriAuthority('//' + host, host) === null) return url;
-        rest = '//' + rest;
-      }
-      return fileUrl(base, 'file:' + rest) ?? url;
-    }
-    // an address with a scheme stays as it is, also one System.Uri cannot read ("https://exa mple.com/"), but for
-    // the scheme of the page without "//" after it ("https:/p")
-    const relative = withoutPageScheme(base, url);
-    if (relative !== null) return resolveRelative(base, relative) ?? url;
-    if (/^[A-Za-z]:$/.test(url)) return resolveRelative(base, './' + url) ?? url; // "c:" alone: a relative path
-    if (schemeEnd(url) > 0 || isAbsoluteLink(url)) return url;
-    return resolveRelative(base, url) ?? url;
+    return base === null ? url : resolveUriString(base, url);
   }
-}
-
-/** The file URL written as System.Uri writes it: "file:///etc/x", "file://server/share". */
-function fileUrl(base: Url, url: string): string | null {
-  const resolved = resolveRelative(base, url);
-  return resolved !== null && !resolved.startsWith('file://') ? 'file://' + resolved.slice(5) : resolved;
 }
 
 // ----- values -----
