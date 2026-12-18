@@ -13,6 +13,7 @@ import { absoluteUrl, afterScheme, correctLink, type Url } from './links.ts';
 import { cachedCss, type CssTree } from './css.ts';
 import { cachedXPath } from './xpath.ts';
 import { HtmlForm, TagAttribute, attributes, formOwner } from './forms.ts';
+import { documentMarkdown, nodeMarkdown, type MarkdownOptions } from './markdown.ts';
 
 /** A tag name for the shortcuts: a `Tag` value or any name. */
 export type TagName = Tag | string;
@@ -114,6 +115,15 @@ export class HtmlDocument {
   /** The first value an XPath expression selects, or "". */
   xpathValue(expression: string): string {
     return cachedXPath(expression).value(this) ?? '';
+  }
+
+  /**
+   * The whole page as Markdown: headings, lists, links, images, tables, code blocks, quotes and emphasis
+   * (CommonMark with the GitHub tables, strikethrough and task lists). Links and images are absolute when the
+   * document has a page URL. See `MarkdownOptions` and the README.
+   */
+  markdown(options?: MarkdownOptions): string {
+    return documentMarkdown(this, options);
   }
 
   /** All forms of the document, in document order. */
@@ -339,6 +349,14 @@ export class HtmlNode {
       return body !== '' && expected !== '' && this.text() === expected;
     }
     return isText(body, expected, () => this.text());
+  }
+
+  /**
+   * The tag as Markdown: the tag itself with its content, so a heading gives `## Title`, a link `[text](address)`,
+   * a table a table. "" when nothing in it is shown. See `HtmlDocument.markdown()`.
+   */
+  markdown(options?: MarkdownOptions): string {
+    return nodeMarkdown(this, options);
   }
 
   /**
@@ -1082,3 +1100,10 @@ export function htmlToTextLineBreaks(html: string): string {
   return clearTagsLineBreaks(html);
 }
 
+/**
+ * Converts an HTML fragment or page to Markdown, as `parse(html).markdown()`; "" for empty input.
+ * To make the links absolute, parse the page with its URL: `parse(html, url).markdown()`.
+ */
+export function htmlToMarkdown(html: string, options?: MarkdownOptions): string {
+  return html === '' ? '' : new HtmlDocument(html).markdown(options);
+}

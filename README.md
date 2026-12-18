@@ -11,7 +11,7 @@ building a DOM: a page becomes a flat list of tags that hold only positions in t
 entities are read when you ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts and forms. The parser is also
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms and HTML to Markdown. The parser is also
 available in [other languages](#other-languages).
 
 ```
@@ -126,6 +126,51 @@ outside the form with `form="id"` belong to it, and submit buttons are sent only
 decoded, and of attributes with the same name only the first one. Each `TagAttribute` has `name`, `value`, `body()`
 (the value as written) and `hasValue` (false for `<input disabled>`). `attrs()` gives the names and values as written.
 
+## Markdown
+
+`markdown()` gives a page, or any part of it, as Markdown: for a language model, a search index, a note to keep.
+The output is the same as `Markdown()` of the .NET version, char for char.
+
+```ts
+import { parse, htmlToMarkdown, Tag, by } from 'z3l-fasthtmlparser';
+
+const doc = parse(html, 'https://example.com/blog/post');
+
+doc.markdown();                                  // the whole page
+doc.find(by(Tag.Article))?.markdown();           // one part of it
+doc.cssFirst('table.specs')?.markdown();         // "| Name | Value |\n| --- | --- |\n| ..."
+
+// only the text and its structure: less to read for a language model
+doc.find(by(Tag.Main))?.markdown({ links: false, images: false });
+
+htmlToMarkdown('<h2>Title</h2><p>Some <b>bold</b> text</p>'); // "## Title\n\nSome **bold** text"
+```
+
+`MarkdownOptions`: `links` (default `true`; `false` keeps only the text of links) and `images` (default `true`;
+`false` leaves images out). `markdown()` of a tag is the tag itself with its content (a heading gives `## Title`, a
+link `[text](address)`), `""` when nothing in it is shown; `htmlToMarkdown("")` is `""`.
+
+- Headings, paragraphs, line breaks, emphasis, strikethrough, quotes, rules, nested lists (numbered from their `start`,
+  task lists with checkboxes), definition lists, code spans, code blocks with their language (`class="language-…"`),
+  links and images with their titles.
+- A table of data becomes a GitHub table: `colspan` and `rowspan` keep the columns in place, and a table without
+  a heading row gets an empty one. A table that only lays out a page (a table inside it, a single column,
+  `role="presentation"`) is written as the blocks in its cells.
+- Only what a browser shows: `head`, `script`, `style`, `noscript`, `template`, comments, `svg` and form controls
+  are left out.
+- Links and images are absolute when the document has a page URL, the same addresses as `href()` and `src()` give.
+  An image that a script loads on scroll is taken from `data-src`; a link without an address or with a script
+  is written as its text.
+- Text gets a backslash only where Markdown would read it as its own: `snake_case`, `2 * 3`, `[1]` and `AT&T` stay as
+  they are; `*text*`, or a line that starts with `#`, `-` or `1.`, is escaped.
+- The Markdown renders as the page reads. Emphasis that Markdown would not take for emphasis (`**Note:**text`,
+  `文**「字」**文`) gets an empty comment next to it, two lists in a row get different markers, a link around
+  several blocks becomes a link in each of them.
+- One pass over the parsed tags, no object per tag, linear time on any markup (deep nesting, huge `colspan` and
+  `rowspan`, thousands of unclosed tags). Lines end with LF; the result has no line break at its start or end.
+
+<!-- markdown benchmark -->
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -145,6 +190,10 @@ page cut off, and copies saved with CR LF and with a lone CR.
 - `test/features.test.ts`, `attributes()` and forms on 613 pages (the 121 above and 492 made from the .NET feature
   tests): the attributes of every tag (13,310 tags with attributes), the action, method, enctype, controls and fields of
   204 forms, with every control as the submitter, and the form of every tag (873 tags) must be identical.
+- The same file, `markdown()` on the same 613 pages: the whole page with the page URL, without links and images,
+  without images, the page without a URL (`htmlToMarkdown`), and the first six blocks of each page (`article`, `main`,
+  `table`, lists, quotes, `pre`, `dl`, `form`, `p`; 647 of them), with and without links, must be byte-identical.
+  `test/markdown.test.ts` has the cases of the .NET Markdown tests and checks the saved Markdown of the fixture pages.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -156,7 +205,7 @@ value is `""` where .NET returns null. Links resolved against the page are writt
 
 The expected output in `testdata/conformance` and `testdata/features` is produced by `tools/conformance`, a small .NET
 program that references the z3l.FastHtmlParser package or a checkout (see its README); it is shared with the other ports.
-`testdata/features` also holds the .NET results of the features not ported yet (Markdown, Sanitize, JSON-LD, Article).
+`testdata/features` also holds the .NET results of the features not ported yet (Sanitize, JSON-LD, Article).
 
 ## Benchmarks
 
@@ -199,7 +248,7 @@ everything again and publishes to npm with trusted publishing (no stored token) 
 - `src/parse.ts`: the scanner and the HTML5 optional-end-tag rules (port of `ParsingCore.cs`)
 - `src/attr.ts`, `decode.ts`, `text.ts`, `textlines.ts`: attributes, character references, visible text, text with line breaks
 - `src/document.ts`: `HtmlDocument`, `HtmlNode`, `Query`, search, navigation and the generated shortcuts; `links.ts`: href / src
-- `src/forms.ts`: `attributes()` and forms
+- `src/forms.ts`: `attributes()` and forms; `src/markdown.ts`: HTML to Markdown (port of `Core/Markdown`)
 - `src/css.ts`: CSS selectors; `src/xpath.ts`: XPath 1.0
 - `src/names.ts`, `attributes.ts`, `entities.ts`: generated by `tools/gen.mjs` from the C# sources
 - `bench/`: benchmarks in their own package, so the library has no dependencies

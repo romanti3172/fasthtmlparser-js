@@ -14,6 +14,8 @@ function check(lib) {
   const form = lib.parse('<form method=post><input name=a value="1 2"><input type=checkbox name=c checked></form>').forms()[0];
   assert.equal(new URLSearchParams(form.fields()).toString(), 'a=1+2&c=on');
   assert.deepEqual(doc.cssFirst('li.a').attributes().map(String), ['class="a"']);
+  assert.equal(doc.markdown(), '- one\n- two & three');
+  assert.equal(lib.htmlToMarkdown('<p>See <a href="/x">this</a></p>', { links: false }), 'See this');
 }
 
 test('ES module', async () => check(await import('z3l-fasthtmlparser')));

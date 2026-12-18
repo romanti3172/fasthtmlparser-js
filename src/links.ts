@@ -118,6 +118,8 @@ function shouldEscape(c: number, mode: Mode): boolean {
       }
   }
   if (mode === Mode.Fragment && (c === 33 || c === 40 || c === 41 || c === 42)) return false;
+  // System.Uri keeps these as they are in a path, also where the path is escaped again (a space in it): "/a b/c(d)"
+  if (mode === Mode.Path && (c === 33 || c === 39 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
   return true;
 }
 
@@ -174,6 +176,20 @@ function escape(s: string, mode: Mode): string {
   return from === 0 ? s : out + s.slice(from);
 }
 
+/** The chars of an escaped string that validEncoded refuses, escaped; its escapes are kept as they are. */
+function escapeInvalid(s: string, mode: Mode): string {
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c !== 37 && "!$&'()*+,;=:@[]".indexOf(s[i]!) < 0 && shouldEscape(c, mode)) {
+      out += s.slice(from, i) + '%' + upperHex[c >> 4] + upperHex[c & 15];
+      from = i + 1;
+    }
+  }
+  return from === 0 ? s : out + s.slice(from);
+}
+
 function validEncoded(s: string, mode: Mode): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -217,9 +233,13 @@ function setPath(u: Url, p: string): void {
 }
 
 function escapedPath(u: Url): string {
-  if (u.rawPath !== '' && validEncoded(u.rawPath, Mode.Path)) {
+  if (u.rawPath !== '') {
     try {
-      if (unescape(u.rawPath, Mode.Path) === u.path) return u.rawPath;
+      if (unescape(u.rawPath, Mode.Path) === u.path) {
+        // As System.Uri keeps the escapes of a path as they are written, "%28" too, where other chars of it
+        // (a space) are escaped.
+        return validEncoded(u.rawPath, Mode.Path) ? u.rawPath : escapeInvalid(u.rawPath, Mode.Path);
+      }
     } catch {
       // fall through
     }
@@ -535,14 +555,51 @@ export function correctLink(raw: string, pageUrl: string, base: Url | null): str
   if (raw === '') return pageUrl;
   const link = decode(raw, true);
   if (base === null || isAbsoluteLink(link)) return link;
-  let ref: Url;
+  return resolveRelative(base, trimSpace(link)) ?? link;
+}
+
+/** The link resolved against base and written as System.Uri writes it; null when it cannot be resolved. */
+function resolveRelative(base: Url, link: string): string | null {
+  const resolved = tryResolve(base, link);
+  if (resolved !== null) return resolved;
+
+  // System.Uri reads a link that is not an absolute URL as a relative one, where net/url refuses it: with control
+  // chars ("jav\tascript:x", kept as they are) or with a ':' in the first segment and no scheme before it
+  // ("java script:x"). The control chars are hidden as private-use chars while it is resolved, and "./" before
+  // the first segment keeps its ':' from being read as the end of a scheme.
+  let hidden = '';
+  let from = 0;
+  for (let i = 0; i < link.length; i++) {
+    const c = link.charCodeAt(i);
+    if (c >= hideBase && c <= hideBase + 0x7f) return null; // the link has such chars of its own
+    if (c < 0x20 || c === 0x7f) {
+      hidden += link.slice(from, i) + String.fromCharCode(hideBase + c);
+      from = i + 1;
+    }
+  }
+  hidden = from === 0 ? link : hidden + link.slice(from);
+
+  let result = hidden === link ? null : tryResolve(base, hidden);
+  if (result === null && hidden !== '' && '/?#'.indexOf(hidden[0]) < 0) result = tryResolve(base, './' + hidden);
+  if (result === null || from === 0) return result;
+
+  let out = '';
+  for (let i = 0; i < result.length; i++) {
+    const c = result.charCodeAt(i);
+    out += c >= hideBase && c <= hideBase + 0x7f ? String.fromCharCode(c - hideBase) : result[i];
+  }
+  return out;
+}
+
+const hideBase = 0xe000;
+
+function tryResolve(base: Url, link: string): string | null {
   try {
-    ref = parseUrl(toBytes(trimSpace(link)));
+    return displayString(resolveReference(base, parseUrl(toBytes(link))));
   } catch (e) {
-    if (e instanceof UrlError) return link;
+    if (e instanceof UrlError) return null;
     throw e;
   }
-  return displayString(resolveReference(base, ref));
 }
 
 /** Everything after the first ':' of a link with the scheme (mailto, tel), or "". */
