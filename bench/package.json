@@ -6,7 +6,8 @@
   "scripts": {
     "bench": "node --expose-gc bench.mjs",
     "bench:markdown": "node --expose-gc --max-semi-space-size=256 markdown.mjs",
-    "bench:sanitize": "node --expose-gc --max-semi-space-size=256 sanitize.mjs"
+    "bench:sanitize": "node --expose-gc --max-semi-space-size=256 sanitize.mjs",
+    "bench:jsonld": "node --expose-gc --max-semi-space-size=256 jsonld.mjs"
   },
   "dependencies": {
     "cheerio": "1.2.0",

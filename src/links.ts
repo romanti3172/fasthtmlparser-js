@@ -118,7 +118,8 @@ function shouldEscape(c: number, mode: Mode): boolean {
           return false;
       }
   }
-  if (mode === Mode.Fragment && (c === 33 || c === 40 || c === 41 || c === 42)) return false;
+  // and System.Uri keeps '[' and ']' of a fragment too ("#a]")
+  if (mode === Mode.Fragment && (c === 33 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
   // System.Uri keeps these as they are in a path, also where the path is escaped again (a space in it): "/a b/c(d)"
   if (mode === Mode.Path && (c === 33 || c === 39 || c === 40 || c === 41 || c === 42 || c === 91 || c === 93)) return false;
   return true;
@@ -495,8 +496,23 @@ function unescapeForDisplay(s: string): string {
       run += String.fromCharCode(v);
       j += 3;
     }
-    out += isValidUtf8(run) ? run : s.slice(i, j);
+    out += isValidUtf8(run) ? keepReplacementChar(run, s.slice(i, j)) : s.slice(i, j);
     i = j;
+  }
+  return out;
+}
+
+/** The decoded run with each U+FFFD (EF BF BD) written escaped again, as System.Uri does not unescape it. */
+function keepReplacementChar(run: string, escaped: string): string {
+  if (run.indexOf('\xef\xbf\xbd') < 0) return run;
+  let out = '';
+  for (let k = 0; k < run.length; ) {
+    if (run.startsWith('\xef\xbf\xbd', k)) {
+      out += escaped.slice(k * 3, k * 3 + 9); // each byte of the run is three chars of the escaped text
+      k += 3;
+    } else {
+      out += run[k++];
+    }
   }
   return out;
 }
@@ -541,7 +557,7 @@ export function absoluteUrl(s: string): Url | null {
 }
 
 /** A link with its own scheme ("https://…", "mailto:…", "file:…"). "/path" and "//host/path" are relative. */
-function isAbsoluteLink(link: string): boolean {
+export function isAbsoluteLink(link: string): boolean {
   try {
     return parseUrl(toBytes(trimSpace(link))).scheme !== '';
   } catch (e) {
@@ -563,7 +579,21 @@ export function correctLink(raw: string, pageUrl: string, base: Url | null): str
 
 /** The link resolved against base and written as System.Uri writes it; null when it cannot be resolved. */
 export function resolveRelative(base: Url, link: string): string | null {
-  const resolved = tryResolve(base, link);
+  const written = link;
+  link = asSystemUri(base, link);
+  if (link.startsWith('//')) {
+    if (written.startsWith('//') || written.startsWith('\\\\')) {
+      if (!hasSystemUriHost(link)) return null;
+    } else {
+      // "/\p": a path that starts with "//", not a host; System.Uri keeps both slashes
+      const resolved = resolveRelative(base, link.slice(1));
+      if (resolved === null || base.host === '') return resolved;
+      const path = resolved.indexOf('/', resolved.indexOf('//') + 2);
+      return path < 0 ? resolved : resolved.slice(0, path) + '/' + resolved.slice(path);
+    }
+  }
+  // a control char (in the fragment too) is kept as it is, not escaped: resolved hidden, below
+  const resolved = /[\x00-\x1f\x7f]/.test(link) ? null : tryResolve(base, link);
   if (resolved !== null) return resolved;
 
   // System.Uri reads a link that is not an absolute URL as a relative one, where net/url refuses it: with control
@@ -595,6 +625,49 @@ export function resolveRelative(base: Url, link: string): string | null {
 }
 
 const hideBase = 0xe000;
+
+/** Whether the network-path reference ("//host/path") has a host System.Uri takes: not empty, no '*' or space. */
+function hasSystemUriHost(link: string): boolean {
+  let end = 2;
+  while (end < link.length && '/?#'.indexOf(link[end]) < 0) end++;
+  let host = link.slice(link.lastIndexOf('@', end - 1) + 1 || 2, end);
+  if (host.startsWith('[')) return host.indexOf(']') > 1;
+  const colon = host.lastIndexOf(':');
+  if (colon >= 0) host = host.slice(0, colon);
+  if (host === '') return false;
+  for (let i = 0; i < host.length; i++) {
+    if ('*<>"{}|^`\\ %'.indexOf(host[i]) >= 0 || host.charCodeAt(i) < 0x20) return false;
+  }
+  return true;
+}
+
+/** Schemes whose paths System.Uri reads with '\\' as '/'. */
+const backslashSchemes = new Set(['http', 'https', 'ftp', 'file', 'ws', 'wss']);
+
+/**
+ * The relative link as System.Uri reads it: a '%' that starts no escape is a '%' of its own ("15%, 250 г" gives
+ * "15%25, 250 г"), and in the path of an http(s) page a backslash is a slash ("A\\B" is "A/B", "\\x" is "/x").
+ */
+function asSystemUri(base: Url, link: string): string {
+  let out = '';
+  let from = 0;
+  let inPath = backslashSchemes.has(base.scheme);
+  for (let i = 0; i < link.length; i++) {
+    const c = link.charCodeAt(i);
+    if (c === 37) {
+      if (!(i + 2 < link.length && isHexChar(link.charCodeAt(i + 1)) && isHexChar(link.charCodeAt(i + 2)))) {
+        out += link.slice(from, i + 1) + '25';
+        from = i + 1;
+      }
+    } else if (c === 63 || c === 35) {
+      inPath = false;
+    } else if (c === 92 && inPath) {
+      out += link.slice(from, i) + '/';
+      from = i + 1;
+    }
+  }
+  return from === 0 ? link : out + link.slice(from);
+}
 
 function tryResolve(base: Url, link: string): string | null {
   try {

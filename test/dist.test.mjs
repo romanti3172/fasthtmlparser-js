@@ -20,6 +20,11 @@ function check(lib) {
   const options = new lib.SanitizeOptions({ linkRel: 'nofollow' });
   options.allowedTags.delete('b');
   assert.equal(lib.parse('<b><a href=/x>x</a></b>', 'https://example.com/').sanitize(options), '<a href="https://example.com/x" rel="nofollow">x</a>');
+  const data = lib.readJsonLd('<script type="application/ld+json">{"@type":"Product","image":"/1.jpg","offers":{"price":"1 990,50"}}</script>', 'https://example.com/p');
+  const product = data.find('product');
+  assert.equal(product.getUrl('image'), 'https://example.com/1.jpg');
+  assert.equal(product.getItem('offers').getDecimal('price'), '1990.50');
+  assert.ok(product.value instanceof lib.JsonObject);
 }
 
 test('ES module', async () => check(await import('z3l-fasthtmlparser')));
