@@ -11,7 +11,7 @@ building a DOM: a page becomes a flat list of tags that hold only positions in t
 entities are read when you ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors and the one-call shortcuts. The parser is also
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts and forms. The parser is also
 available in [other languages](#other-languages).
 
 ```
@@ -61,6 +61,7 @@ doc.findByNameClass('my-widget', 'x'); // any name works as a string
 tag.text();           // visible text, entities decoded
 tag.textLineBreaks(); // <br> and block elements → new line, <p> and headings → paragraph
 tag.attr(Attr.DataSrc); // decoded value; attrRaw(): as written
+for (const [name, value] of tag.attributes()) {} // all attributes: lower-case names, decoded values
 tag.href();           // absolute URL, resolved against the page URL; src() for src
 tag.hrefMailTo();     // the address of a mailto: link; hrefTelephone() for tel:
 tag.source();         // the opening tag without '<' and '>'
@@ -93,6 +94,38 @@ Parsing follows what a browser makes of the page where it matters for scraping: 
 named entities, CR LF read as LF. XML documents (RSS, Atom, sitemaps) are parsed by XML rules. Not done: full HTML5
 tree construction (no implied `<tbody>` or `<html>`), and documents are read-only.
 
+## Forms
+
+`form()` gives the form of a tag (the `<form>` itself or the form a control belongs to), `forms()` all forms of the
+page (or of a tag). `fields()` returns what a browser sends when the form is submitted, as `[name, value]` pairs.
+
+```ts
+const form = doc.findById('form1')!.form()!;
+
+form.action;   // absolute URL
+form.method;   // "get" / "post" / "dialog"
+form.enctype;  // "application/x-www-form-urlencoded" / "multipart/form-data" / "text/plain"
+form.fields(); // [["__VIEWSTATE", "..."], ["__EVENTVALIDATION", "..."], ["txtSearch", "phone"]]
+form.controls(); // the input, select, textarea and button tags of the form
+
+// an ASP.NET postback: send the clicked button too
+const button = doc.find(by(Tag.Input).attr('name', 'btnSearch'));
+await fetch(form.action, { method: 'POST', body: new URLSearchParams(form.fields(button)) });
+
+const data = new FormData(); // or multipart
+for (const [name, value] of form.fields()) data.append(name, value);
+```
+
+As in a browser: controls without a name and disabled ones (also inside `<fieldset disabled>`) are left out, a checkbox
+or radio button is sent only when checked (with its value or `on`), a `select` sends its selected option or the first
+enabled one, an option without `value` sends its text, a `textarea` its text, line breaks are sent as CR LF, controls
+outside the form with `form="id"` belong to it, and submit buttons are sent only as the submitter (an image button as
+`name.x=0` and `name.y=0`). File inputs are left out.
+
+`attributes()` gives every attribute of a tag in source order as a browser reads them: names in lower case, values
+decoded, and of attributes with the same name only the first one. Each `TagAttribute` has `name`, `value`, `body()`
+(the value as written) and `hasValue` (false for `<input disabled>`). `attrs()` gives the names and values as written.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -109,6 +142,10 @@ page cut off, and copies saved with CR LF and with a lone CR.
   compile are run on every page, on the document and from three tags of the page, and every CSS selector is also
   matched against every tag. Selected tags and values must be identical.
 
+- `test/features.test.ts`, `attributes()` and forms on 613 pages (the 121 above and 492 made from the .NET feature
+  tests): the attributes of every tag (13,310 tags with attributes), the action, method, enctype, controls and fields of
+  204 forms, with every control as the submitter, and the form of every tag (873 tags) must be identical.
+
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
 
@@ -117,8 +154,9 @@ differences: `textLineBreaks()` joins lines with `"\n"` on every OS (.NET uses `
 value is `""` where .NET returns null. Links resolved against the page are written as .NET's `System.Uri` writes them
 (host in lower case, no default port, readable escapes); absolute links are returned as written.
 
-The expected output in `testdata/conformance` is produced by `tools/conformance`, a small .NET program that references
-the z3l.FastHtmlParser package; it is shared with the Go port.
+The expected output in `testdata/conformance` and `testdata/features` is produced by `tools/conformance`, a small .NET
+program that references the z3l.FastHtmlParser package or a checkout (see its README); it is shared with the other ports.
+`testdata/features` also holds the .NET results of the features not ported yet (Markdown, Sanitize, JSON-LD, Article).
 
 ## Benchmarks
 
@@ -161,6 +199,7 @@ everything again and publishes to npm with trusted publishing (no stored token) 
 - `src/parse.ts`: the scanner and the HTML5 optional-end-tag rules (port of `ParsingCore.cs`)
 - `src/attr.ts`, `decode.ts`, `text.ts`, `textlines.ts`: attributes, character references, visible text, text with line breaks
 - `src/document.ts`: `HtmlDocument`, `HtmlNode`, `Query`, search, navigation and the generated shortcuts; `links.ts`: href / src
+- `src/forms.ts`: `attributes()` and forms
 - `src/css.ts`: CSS selectors; `src/xpath.ts`: XPath 1.0
 - `src/names.ts`, `attributes.ts`, `entities.ts`: generated by `tools/gen.mjs` from the C# sources
 - `bench/`: benchmarks in their own package, so the library has no dependencies

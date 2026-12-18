@@ -11,6 +11,9 @@ function check(lib) {
   assert.equal(doc.xpathValue('//li[2]'), 'two & three');
   assert.equal(doc.findByNameClass(lib.Tag.Li, 'a').text(), 'one');
   assert.equal(lib.XPathQuery.compile('count(//li)').value(doc), '2');
+  const form = lib.parse('<form method=post><input name=a value="1 2"><input type=checkbox name=c checked></form>').forms()[0];
+  assert.equal(new URLSearchParams(form.fields()).toString(), 'a=1+2&c=on');
+  assert.deepEqual(doc.cssFirst('li.a').attributes().map(String), ['class="a"']);
 }
 
 test('ES module', async () => check(await import('z3l-fasthtmlparser')));
