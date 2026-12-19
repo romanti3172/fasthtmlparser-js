@@ -93,3 +93,28 @@ Node v26.13.1; median time per call and memory allocated per call
 | page | fasthtmlparser | cheerio + JSON.parse | htmlparser2 + JSON.parse | regex + JSON.parse |
 |---|---:|---:|---:|---:|
 | books + JSON-LD, 10 KB | **65.1 μs**, 27 KB | 917 μs (14.1x), 583 KB (21x) | 328 μs (5.0x), 96 KB (4x) | 5.9 μs (0.1x), 4 KB (0x) |
+
+
+npm run bench:readability <readability>/test/test-pages (the article of a page: HTML -> title, metadata, clean content;
+the 130 test pages of Mozilla Readability, not in the repository)
+
+Node v26.13.1; 130 test pages of Mozilla Readability (24.5 MB), @mozilla/readability 0.6.0, jsdom, linkedom; parsing included
+
+| | fasthtmlparser | Readability + jsdom | Readability + linkedom |
+|---|---:|---:|---:|
+| article: all pages, one after another | **381.28 ms** | 11758.66 ms (30.8x) | 2511.36 ms (6.6x) |
+| article: median page | **2.27 ms** | 60.29 ms (26.6x) | 13.92 ms (6.1x) |
+| article: memory allocated, median page | **535 KB** | 24.0 MB (45.9x) | 5.8 MB (11.1x) |
+| article: memory allocated, all pages | **98.4 MB** | 4612.1 MB (46.9x) | 1042.8 MB (10.6x) |
+| isProbablyReadable: all pages | **121.87 ms** | 6350.34 ms (52.1x) | 894.80 ms (7.3x) |
+| words of the article vs expected (mean F1) | 0.990 | 0.996 | 0.989 |
+| pages that fail | 0 | 0 | 0 |
+
+The largest pages:
+
+| page | fasthtmlparser | Readability + jsdom | Readability + linkedom |
+|---|---:|---:|---:|
+| yahoo-2, 1593 KB | **7.95 ms**, 1.2 MB | 311.76 ms (39.2x), 115.8 MB | 56.58 ms (7.1x), 22.7 MB |
+| yahoo-3, 1256 KB | **6.34 ms**, 793 KB | 210.01 ms (33.1x), 92.3 MB | 28.14 ms (4.4x), 9.4 MB |
+| yahoo-1, 1179 KB | **6.67 ms**, 637 KB | 212.33 ms (31.8x), 96.2 MB | 25.26 ms (3.8x), 12.2 MB |
+| guardian-1, 1134 KB | **5.88 ms**, 1.0 MB | 120.49 ms (20.5x), 44.3 MB | 32.68 ms (5.6x), 9.5 MB |

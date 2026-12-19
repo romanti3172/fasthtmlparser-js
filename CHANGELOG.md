@@ -43,6 +43,19 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   the .NET version with the same results on the 613 pages of the conformance data (`test/jsonld-conformance.test.ts`),
   checked further against the .NET library on 100,000 random pages; the .NET tests in `test/jsonld.test.ts`.
   Benchmark against cheerio / htmlparser2 / a regular expression with `JSON.parse`: `npm run bench:jsonld` in `bench/`.
+- Article extraction: `HtmlDocument.article()` and `readArticle(html, url?)` find the main content of a page by the
+  method of Mozilla's Readability and give a `ReadableArticle` (`title`, `byline`, `excerpt`, `siteName`,
+  `publishedTime`, `image`, `language`, `content` as clean HTML from the sanitizer, `textContent`, `markdown`,
+  `length`), or null for a page without text; `HtmlDocument.isProbablyReadable(minContentLength?, minScore?)` and
+  `isProbablyReadable(html, ...)` are Readability's quick test. Metadata from JSON-LD (through `jsonLd()`, without
+  following `{"@id"}` references, as .NET), Open Graph, Twitter and Dublin Core tags. The page is not changed: the
+  parts left out are marked in the tag list, and hostile markup takes linear time. A port of `Article()` and
+  `IsProbablyReadable()` of the .NET version with the same results, every field, on the 613 pages of the conformance
+  data and the 130 test pages of Mozilla Readability (`test/readability.test.ts`; the pages are fetched in CI, or
+  locally with `FHP_READABILITY_PAGES`), checked further against the .NET library on 43,000 random pages.
+  Benchmark against @mozilla/readability on jsdom and on linkedom: `npm run bench:readability` in `bench/`; on the 130
+  Mozilla test pages, parsing included, 2.27 ms and 535 KB on the median page against 60.3 ms / 24.0 MB (jsdom) and
+  13.9 ms / 5.8 MB (linkedom), all pages in 381 ms against 11.76 s and 2.51 s.
 - Conformance with the .NET version for these features (`test/features.test.ts`) on 613 pages. The conformance tool in
   `tools/conformance` is the new canonical copy from z3l.FastHtmlParser, and `testdata/features` holds the .NET data
   of all features (JSON-LD and Article too, for the next stages); it is not in the npm package.
@@ -66,3 +79,9 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   `]` and control chars of a fragment are kept as they are.
 - A relative link with an empty fragment keeps its `#`, as `System.Uri` writes it: `href="#"` on
   `https://example.com/a?b=1#c` gives `https://example.com/a?b=1#` (it gave the page URL with its own fragment).
+
+### Fixed
+
+- `htmlToText()` (and `text()` of a tag with markup in it) took quadratic time on long text with many tags: it read
+  the last char of the text it was building, which makes JavaScript copy that string each time. 25,000 paragraphs
+  took minutes; now milliseconds. The output is the same.

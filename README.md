@@ -12,7 +12,7 @@ entities are read when you ask for them, and the values are substrings of the pa
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
 `find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown, an
-HTML sanitizer and structured data (JSON-LD). The parser is also
+HTML sanitizer, structured data (JSON-LD) and article extraction (Readability). The parser is also
 available in [other languages](#other-languages).
 
 ```
@@ -313,6 +313,62 @@ benchmark too) is about ten times faster still, as it parses no HTML: it also ta
 and it fails on the broken blocks `jsonLd()` reads. The full output, with four more pages, is in
 `bench-results.txt`.
 
+## Article extraction (Readability)
+
+`article()` finds the main content of a page by the method of Mozilla's Readability (the reader view of Firefox): the
+article without the menus, sidebars, comments, ads and footers around it, with its title, author, date and image. The
+results are the same as `Article()` of the .NET version, field for field.
+
+```ts
+import { parse, readArticle, isProbablyReadable } from 'z3l-fasthtmlparser';
+
+const doc = parse(html, 'https://example.com/news/2026/11/foxes');
+
+if (doc.isProbablyReadable()) {              // the quick test passes over lists and search pages
+  const article = doc.article();             // or readArticle(html, url); null when the page has no text
+  if (article !== null) {
+    console.log(`${article.title} by ${article.byline}, ${article.publishedTime}`);
+    const markdown = article.markdown;       // for a language model
+    const clean = article.content;           // clean HTML, safe to show
+  }
+}
+```
+
+- `ReadableArticle`: `title`, `byline`, `excerpt`, `siteName`, `publishedTime`, `image` from JSON-LD, Open Graph,
+  Twitter and Dublin Core metadata, or from the page itself (`<title>` without the site name, a byline, the first
+  paragraph); `language` from `<html lang>`. A field the page does not give is `null`.
+- `content` is the article as clean HTML, written by `sanitize()`: paragraphs, headings, lists, tables of data, links,
+  images (lazy ones from `data-src`) and code, absolute with the page URL. `textContent` (lines joined with `"\n"`),
+  `length` (of `textContent`, in UTF-16 code units) and `markdown` are made from it.
+- `isProbablyReadable(minContentLength = 140, minScore = 20)` is Readability's `isProbablyReaderable`: enough shown
+  paragraphs of text outside the parts that look like sidebars. It reads no more than it needs, much faster than
+  `article()`. `isProbablyReadable(html, ...)` takes a string.
+- The page is not changed: what Readability removes is marked in the tag list, the text of every element is counted in
+  one pass, and hostile markup (100,000 nested or unclosed elements) takes linear time. No DOM, no dependency; it runs
+  in Node 18+ and in browsers.
+- On the 130 test pages of Mozilla Readability the text of the article matches Readability's expected output at 0.99
+  (mean F1 by words), and 498 of 502 metadata fields are the same, as in .NET.
+
+Benchmark: `cd bench && npm install && npm run bench:readability <readability>/test/test-pages` (Node 26, AMD Ryzen 7
+3800X, Windows), on the 130 test pages of Mozilla Readability (24.5 MB), against
+[@mozilla/readability](https://github.com/mozilla/readability) 0.6.0 on jsdom, as its README shows, and on linkedom, a
+faster DOM. Readability changes the DOM it is given, so every call parses the page; the parsing is in the time of all
+three. The time is the median per call, the memory what one call allocates; F1 compares the words of the article with
+Readability's own expected output.
+
+| Article of a page: HTML → title, metadata, content | fasthtmlparser | Readability + jsdom | Readability + linkedom |
+|---|---:|---:|---:|
+| all 130 pages, one after another | **381 ms** | 11.76 s (31x) | 2.51 s (6.6x) |
+| median page | **2.27 ms**, 535 KB | 60.3 ms (27x), 24.0 MB | 13.9 ms (6.1x), 5.8 MB |
+| the largest page (yahoo-2, 1.6 MB) | **7.95 ms**, 1.2 MB | 312 ms (39x), 116 MB | 56.6 ms (7.1x), 22.7 MB |
+| memory allocated, all pages | **98 MB** | 4.6 GB (47x) | 1.0 GB (11x) |
+| `isProbablyReadable`, all pages | **122 ms** | 6.35 s (52x) | 895 ms (7.3x) |
+| words of the article vs Readability's expected output (mean F1) | 0.990 | 0.996 | 0.989 |
+
+Readability on jsdom gives Readability's own expected output most closely (the expected files were made with it);
+`article()` gives what the .NET version gives, and on linkedom Readability is a little further off. The full output,
+with the largest pages, is in `bench-results.txt`.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -345,6 +401,12 @@ page cut off, and copies saved with CR LF and with a lone CR.
   blocks that could not be read, `findAll` of every type and `findById` of every id on the page must be identical.
   `test/jsonld.test.ts` has the cases of the .NET JSON-LD tests (the blocks of real shops, the repairs, hostile blocks)
   and the JSON reader checked against `System.Text.Json`.
+- `test/readability.test.ts`, `isProbablyReadable()` and `article()` on the same 613 pages (345 articles) and on the
+  130 test pages of Mozilla Readability (with `FHP_READABILITY_PAGES` set to the `test/test-pages` folder of a clone of
+  [mozilla/readability](https://github.com/mozilla/readability); CI fetches them): every field of the article (title,
+  byline, excerpt, site name, time, image, language, content, text, length) must be identical. It also has the cases
+  of the .NET Article tests and the hostile markup of its hardening tests. Checked further against the .NET library
+  on 43,000 random pages.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -356,7 +418,6 @@ value is `""` where .NET returns null. Links resolved against the page are writt
 
 The expected output in `testdata/conformance` and `testdata/features` is produced by `tools/conformance`, a small .NET
 program that references the z3l.FastHtmlParser package or a checkout (see its README); it is shared with the other ports.
-`testdata/features` also holds the .NET results of the feature not ported yet (Article).
 
 ## Benchmarks
 
@@ -400,7 +461,8 @@ everything again and publishes to npm with trusted publishing (no stored token) 
 - `src/attr.ts`, `decode.ts`, `text.ts`, `textlines.ts`: attributes, character references, visible text, text with line breaks
 - `src/document.ts`: `HtmlDocument`, `HtmlNode`, `Query`, search, navigation and the generated shortcuts; `links.ts`: href / src
 - `src/forms.ts`: `attributes()` and forms; `src/markdown.ts`: HTML to Markdown (port of `Core/Markdown`);
-  `src/sanitize.ts`: the sanitizer (port of `Core/Sanitizer` and `SanitizeOptions`)
+  `src/sanitize.ts`: the sanitizer (port of `Core/Sanitizer` and `SanitizeOptions`); `src/json.ts`, `jsonld.ts`:
+  JSON-LD (port of `Core/JsonLd`); `src/readability.ts`: `article()` (port of `Core/Readability`)
 - `src/css.ts`: CSS selectors; `src/xpath.ts`: XPath 1.0
 - `src/names.ts`, `attributes.ts`, `entities.ts`: generated by `tools/gen.mjs` from the C# sources
 - `bench/`: benchmarks in their own package, so the library has no dependencies

@@ -31,6 +31,8 @@ export {
   htmlToMarkdown,
   sanitizeHtml,
   readJsonLd,
+  readArticle,
+  isProbablyReadable,
   type TagName,
 } from './document.ts';
 export { CssQuery, CssSelectorError } from './css.ts';
@@ -47,6 +49,7 @@ export {
   defaultSanitizeCssProperties,
   defaultSanitizeRemovedWithContent,
 } from './sanitize.ts';
+export { ReadableArticle } from './readability.ts';
 export { StructuredData, StructuredItem, StructuredDataError, StructuredDataSource } from './jsonld.ts';
 export { JsonObject, JsonNumber, writeJson, toPlain, type JsonValue } from './json.ts';
 export { HtmlForm, TagAttribute } from './forms.ts';
