@@ -53,7 +53,9 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   `IsProbablyReadable()` of the .NET version with the same results, every field, on the 613 pages of the conformance
   data and the 130 test pages of Mozilla Readability (`test/readability.test.ts`; the pages are fetched in CI, or
   locally with `FHP_READABILITY_PAGES`), checked further against the .NET library on 43,000 random pages.
-  Benchmark against @mozilla/readability on jsdom and on linkedom: `npm run bench:readability` in `bench/`.
+  Benchmark against @mozilla/readability on jsdom and on linkedom: `npm run bench:readability` in `bench/`; on the 130
+  Mozilla test pages, parsing included, 2.27 ms and 535 KB on the median page against 60.3 ms / 24.0 MB (jsdom) and
+  13.9 ms / 5.8 MB (linkedom), all pages in 381 ms against 11.76 s and 2.51 s.
 - Conformance with the .NET version for these features (`test/features.test.ts`) on 613 pages. The conformance tool in
   `tools/conformance` is the new canonical copy from z3l.FastHtmlParser, and `testdata/features` holds the .NET data
   of all features (JSON-LD and Article too, for the next stages); it is not in the npm package.

@@ -163,7 +163,7 @@ for (const { name, html, expected } of pages) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     globalThis.gc();
   }
-  console.error(`${name}: ${names.map((n) => (row[n] ? fmt(row[n].time) : 'fails')).join(' | ')}`);
+  console.error(`${name}: ${names.map((n) => (row[n] ? fmt(row[n].time) : 'fails')).join(' | ')} (heap ${mb(process.memoryUsage().heapUsed)})`);
 }
 
 const sum = (values) => values.reduce((a, b) => a + b, 0);

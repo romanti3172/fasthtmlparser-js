@@ -349,7 +349,25 @@ if (doc.isProbablyReadable()) {              // the quick test passes over lists
 - On the 130 test pages of Mozilla Readability the text of the article matches Readability's expected output at 0.99
   (mean F1 by words), and 498 of 502 metadata fields are the same, as in .NET.
 
-<!-- BENCH-READABILITY -->
+Benchmark: `cd bench && npm install && npm run bench:readability <readability>/test/test-pages` (Node 26, AMD Ryzen 7
+3800X, Windows), on the 130 test pages of Mozilla Readability (24.5 MB), against
+[@mozilla/readability](https://github.com/mozilla/readability) 0.6.0 on jsdom, as its README shows, and on linkedom, a
+faster DOM. Readability changes the DOM it is given, so every call parses the page; the parsing is in the time of all
+three. The time is the median per call, the memory what one call allocates; F1 compares the words of the article with
+Readability's own expected output.
+
+| Article of a page: HTML → title, metadata, content | fasthtmlparser | Readability + jsdom | Readability + linkedom |
+|---|---:|---:|---:|
+| all 130 pages, one after another | **381 ms** | 11.76 s (31x) | 2.51 s (6.6x) |
+| median page | **2.27 ms**, 535 KB | 60.3 ms (27x), 24.0 MB | 13.9 ms (6.1x), 5.8 MB |
+| the largest page (yahoo-2, 1.6 MB) | **7.95 ms**, 1.2 MB | 312 ms (39x), 116 MB | 56.6 ms (7.1x), 22.7 MB |
+| memory allocated, all pages | **98 MB** | 4.6 GB (47x) | 1.0 GB (11x) |
+| `isProbablyReadable`, all pages | **122 ms** | 6.35 s (52x) | 895 ms (7.3x) |
+| words of the article vs Readability's expected output (mean F1) | 0.990 | 0.996 | 0.989 |
+
+Readability on jsdom gives Readability's own expected output most closely (the expected files were made with it);
+`article()` gives what the .NET version gives, and on linkedom Readability is a little further off. The full output,
+with the largest pages, is in `bench-results.txt`.
 
 ## Same results as the .NET version
 
