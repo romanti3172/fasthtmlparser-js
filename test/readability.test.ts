@@ -33,10 +33,7 @@ function compare(source: string, url: string, expected: Expected): string[] {
     return failures;
   }
   for (const field of fields) {
-    let value = want[field];
-    // .NET wrote the data on Windows: its TextContent had "\r\n" between lines (written "\n" in the file), and Length
-    // counted both chars. Here the lines end with "\n" alone.
-    if (field === 'length') value = (value as number) - ((want.textContent as string).match(/\n/g) ?? []).length;
+    const value = want[field];
     const got = article[field as keyof ReadableArticle];
     if (got !== value) failures.push(`${field}:\n  got:  ${JSON.stringify(got)?.slice(0, 400)}\n  .NET: ${JSON.stringify(value)?.slice(0, 400)}`);
   }
